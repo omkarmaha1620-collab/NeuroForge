@@ -1,0 +1,29 @@
+services:
+  web:
+    environment:
+      EXTERNAL_WORKER: "true"
+      RUNNER_ENABLED: "true"
+  worker:
+    build:
+      context: .
+      target: worker
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://neuroforge:${POSTGRES_PASSWORD}@db/neuroforge
+      RUNNER_ENABLED: "true"
+      MODEL_KEY: ${MODEL_KEY:-}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.openai.com/v1}
+      MODEL_NAME: ${MODEL_NAME:-gpt-4.1-mini}
+      MAX_REPAIRS: ${MAX_REPAIRS:-2}
+      TOKEN_LIMIT: ${TOKEN_LIMIT:-16000}
+      RUN_TIMEOUT: ${RUN_TIMEOUT:-20}
+    volumes:
+      - "${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock"
+    group_add:
+      - "${DOCKER_GID:?Set the Docker socket group ID}"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,noexec,nosuid,nodev"]

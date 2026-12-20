@@ -197,3 +197,32 @@ def test_access_denials(guest):
         == 403
     )
     assert not settings.runner_enabled
+
+
+def test_queued_cancellation_and_busy_lock(guest, monkeypatch):
+    from app.workflows.engine import perform
+
+    monkeypatch.setattr(settings, "external_worker", True)
+    uid = guest.post(base + "/sample").json()["id"]
+    url = base + "/" + uid
+    start = {"revision": 1, "action": "test"}
+    rid = guest.post(url + "/workflows", json=start).json()["id"]
+    assert guest.post(url + "/workflows", json=start).status_code == 409
+    assert guest.post(url + "/cancel").is_success
+    perform(rid)
+    assert guest.get(url + "/runs/" + rid).json()["status"] == "cancelled"
+    assert guest.get(url).json()["active"] is None
+
+
+def test_recovery(guest, monkeypatch):
+    from app.workflows.engine import initialize
+
+    monkeypatch.setattr(settings, "external_worker", True)
+    uid = guest.post(base + "/sample").json()["id"]
+    url = base + "/" + uid
+    rid = guest.post(url + "/workflows", json={"revision": 1, "action": "run"}).json()["id"]
+    initialize(recover_queued=False)
+    assert guest.get(url).json()["active"] == rid
+    initialize()
+    assert guest.get(url + "/runs/" + rid).json()["status"] == "interrupted"
+    assert guest.get(url).json()["active"] is None

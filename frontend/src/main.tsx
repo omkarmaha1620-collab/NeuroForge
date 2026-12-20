@@ -302,7 +302,7 @@ function App() {
       go("workspace");
       setTerm(true);
       setTall(false);
-      setMobile("code");
+      setMobile(prompt ? "chat" : "code");
     });
   }
   function cancel() {

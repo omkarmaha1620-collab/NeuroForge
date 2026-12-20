@@ -1,4 +1,5 @@
 """Trusted container entrypoint. No shell, inherited credentials or host mounts."""
+
 import ctypes as c
 import errno
 import json
@@ -26,14 +27,28 @@ def restrict():
     policy = c.c_void_p(lib.seccomp_init(0x7FFF0000))
     if not policy:
         raise RuntimeError("No seccomp")
+
     class Match(c.Structure):
         _fields_ = [("arg", c.c_uint), ("op", c.c_uint), ("a", c.c_uint64), ("b", c.c_uint64)]
+
     def deny(call, error=errno.EPERM, match=None):
         nr = lib.seccomp_syscall_resolve_name(call.encode())
-        if nr == -1 or lib.seccomp_rule_add_array(policy, 0x50000 | error, nr,
-                            int(match is not None), c.byref(match) if match else None):
+        if nr == -1 or lib.seccomp_rule_add_array(
+            policy, 0x50000 | error, nr, int(match is not None), c.byref(match) if match else None
+        ):
             raise RuntimeError(f"Cannot filter {call}")
-    for call in ("fork","vfork","execve","execveat","ptrace","unshare","setns","memfd_create","io_uring_setup"):
+
+    for call in (
+        "fork",
+        "vfork",
+        "execve",
+        "execveat",
+        "ptrace",
+        "unshare",
+        "setns",
+        "memfd_create",
+        "io_uring_setup",
+    ):
         deny(call)
     deny("clone3", errno.ENOSYS)
     deny("clone", match=Match(0, 7, 0x10000, 0))  # CLONE_THREAD
@@ -46,7 +61,7 @@ def restrict():
 
 restrict()
 request = json.load(sys.stdin)
-root = Path("/tmp/project")
+root = Path.cwd() / "project"
 root.mkdir()
 os.chdir(root)
 for name, content in request["files"].items():
@@ -67,10 +82,28 @@ if request["command"] == "run":
     runpy.run_path(target, run_name="__main__")
 elif request["command"] == "test":
     import pytest
+
     os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     print("$ pytest -v --cov=.")
-    sys.exit(pytest.main(["-p","pytest_cov.plugin","-c","/dev/null","--rootdir=.",
-                          "-v","--tb=short","--color=no","--cov=.","--cov-report=term",
-                          "--no-header","-p","no:cacheprovider","."]))
+    sys.exit(
+        pytest.main(
+            [
+                "-p",
+                "pytest_cov.plugin",
+                "-c",
+                "/dev/null",
+                "--rootdir=.",
+                "-v",
+                "--tb=short",
+                "--color=no",
+                "--cov=.",
+                "--cov-report=term",
+                "--no-header",
+                "-p",
+                "no:cacheprovider",
+                ".",
+            ]
+        )
+    )
 else:
     raise ValueError("Unsupported command")

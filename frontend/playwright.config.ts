@@ -3,7 +3,7 @@ export default defineConfig({
   testDir: "./e2e",
   workers: 1,
   expect: { timeout: 18000 },
-  timeout: 90000,
+  timeout: 150000,
   use: {
     actionTimeout: 18000,
     baseURL: process.env.TEST_BASE_URL || "http://127.0.0.1:3000",

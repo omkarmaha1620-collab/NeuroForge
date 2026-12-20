@@ -31,8 +31,9 @@ TOOLS = {
 }
 
 
-def initialize():
+def initialize(recover_queued=True):
     with m.Session() as db:
+        statuses = ["running", "queued"] if recover_queued else ["running"]
         for role, tools in TOOLS.items():
             if not db.scalar(select(m.Agent).filter_by(role=role)):
                 db.add(m.Agent(role=role, tools=tools))
@@ -41,14 +42,18 @@ def initialize():
         )
         db.execute(
             update(m.WorkflowRun)
-            .where(m.WorkflowRun.status.in_(["queued", "running"]))
+            .where(m.WorkflowRun.status.in_(statuses))
             .values(
                 status="interrupted",
                 summary="Server restarted. Resume from the last checkpoint.",
                 finished=m.utc(),
             )
         )
-        db.execute(update(m.Project).values(active=None))
+        db.execute(
+            update(m.Project)
+            .where(m.Project.active.in_(select(m.WorkflowRun.id).filter_by(status="interrupted")))
+            .values(active=None)
+        )
         db.commit()
 
 
@@ -239,6 +244,9 @@ class Workflow:
                 updated.update(templates.tests(self.project.kind))
         if updated != self.tree:
             self.persist(updated, "Implement requirements and add tests")
+        if self.run.action == "generate" and not self.remote and not settings.runner_enabled:
+            self.report = "Execution disabled. Run the commands below in a trusted environment."
+            self.docs()
         self.has_entry = True
         return f"Prepared {len(updated)} files"
 
@@ -254,9 +262,7 @@ class Workflow:
                 "pytest-cov",
                 "pydantic",
                 "starlette",
-                "requests",
                 "anyio",
-                "sqlalchemy",
             }:
                 return "Unverified dependencies. No installation permitted. Using fixed image."
         return "Pinned Python image · no project install scripts"
@@ -275,6 +281,15 @@ class Workflow:
             setattr(log, k, v)
         self.db.commit()
         self.check()
+        if log.exit_code in (124, 125, 126, 127):
+            if self.repair:
+                self.repair.outcome = "unverified"
+                self.db.commit()
+            raise ValueError(
+                "Runner time or output limit reached."
+                if log.exit_code == 124
+                else "Runner failed to start. Check Docker and the trusted image."
+            )
         if command == "run":
             self.failed = False
             self.trace = ""

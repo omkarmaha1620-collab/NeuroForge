@@ -16,7 +16,8 @@ from .workflows.engine import initialize
 
 @asynccontextmanager
 async def lifespan(app):
-    initialize()
+    if not settings.external_worker:
+        initialize()
     yield
 
 
@@ -72,7 +73,11 @@ def upstream(_, exc):
 def health():
     with db.Session() as session:
         session.execute(text("select 1"))
-    return {"status": "ok", "runner": available(), "model_configured": settings.model_ready}
+    return {
+        "status": "ok",
+        "runner": ("external" if settings.external_worker else available()),
+        "model_configured": settings.model_ready,
+    }
 
 
 dist = ROOT / "frontend/dist"

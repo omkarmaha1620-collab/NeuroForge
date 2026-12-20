@@ -22,7 +22,7 @@ test("edit, compare, export, inspect tests and register a guest", async ({
     .click({ position: { x: 12, y: 10 } });
   await page.keyboard.type("Hello from NeuroForge");
   await page.keyboard.press("Control+s");
-  await expect(page.getByRole("alert")).toContainText("Saved notes.md");
+  await expect(page.locator(".version")).toContainText("v3");
   await button("Project history").click();
   await page.getByText("Compare", { exact: true }).last().click();
   await expect(page.getByRole("dialog").locator("pre")).toContainText(

@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./neuroforge.db"
     cookie_secure: bool = False
     runner_enabled: bool = False
+    external_worker: bool = False
     runner_image: str = "neuroforge-runner:local"
     max_repairs: int = Field(2, ge=0, le=5)
     run_timeout: int = Field(20, ge=3, le=90)

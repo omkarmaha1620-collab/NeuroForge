@@ -22,6 +22,8 @@ def cgroups():
 
 
 def arguments(name, groups):
+    # The path refers to an anonymous tmpfs in a new container.
+    scratch = "/tmp:rw,noexec,nosuid,nodev,size=48m,mode=1777"  # nosec B108
     args = [
         "docker",
         "run",
@@ -37,7 +39,7 @@ def arguments(name, groups):
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--tmpfs",
-        "/tmp:rw,noexec,nosuid,nodev,size=48m,mode=1777",
+        scratch,
         "--ulimit",
         "nproc=32:32",
         "--ulimit",

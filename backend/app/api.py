@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from . import db as m
 from .auth import authenticated, profile, throttle
+from .config import settings
 from .integrations.github import GitHub, Repository
 from .services import files, intelligence
 from .workflows.engine import perform, queue
@@ -321,7 +322,8 @@ def start(
         data.prompt or (p.description if data.action == "generate" else data.action.title()),
         data.provider,
     )
-    background.add_task(perform, run.id)
+    if not settings.external_worker:
+        background.add_task(perform, run.id)
     return {"id": run.id}
 
 
