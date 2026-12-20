@@ -66,7 +66,9 @@ def profile(user):
         "email": None if user.guest else user.email,
         "guest": user.guest,
         "id": user.id,
-        "model": settings.model_name if settings.model_ready and settings.operator_id == user.id and not user.guest else None,
+        "model": settings.model_name
+        if settings.model_ready and settings.operator_id == user.id and not user.guest
+        else None,
         "github": bool(
             settings.github_token and settings.operator_id == user.id and not user.guest
         ),
@@ -82,7 +84,7 @@ def session_for(db, user, response):
     db.add(Login(user_id=user.id, digest=digest(token), expires=utc() + timedelta(days=7)))
     db.commit()
     response.set_cookie(
-        "nf", token, max_age=604800, httponly=True, samesite="strict", secure=settings.cookie_secure
+        "nf", token, max_age=604800, httponly=True, samesite="lax", secure=settings.cookie_secure
     )
     return profile(user)
 

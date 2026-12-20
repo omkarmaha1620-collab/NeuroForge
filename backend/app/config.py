@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     allow_local_model: bool = False
     github_token: str = ""
     github_repositories: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    github_callback: str = ""
     operator_id: str = ""
 
     @property
