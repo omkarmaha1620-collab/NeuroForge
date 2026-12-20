@@ -1,0 +1,41 @@
+[
+  {
+    "task": "script",
+    "first_pass": true,
+    "completed": true,
+    "repair_attempts": 0,
+    "coverage": 95.0,
+    "passed": 8,
+    "seconds": 20.0,
+    "independent_passed": true,
+    "tokens": 0,
+    "single_pass_success": true,
+    "baseline_test_seconds": 8.93
+  },
+  {
+    "task": "import",
+    "first_pass": false,
+    "completed": true,
+    "repair_attempts": 1,
+    "coverage": 86.0,
+    "passed": 1,
+    "seconds": 41.88,
+    "independent_passed": true,
+    "tokens": 0,
+    "single_pass_success": false,
+    "baseline_test_seconds": 13.72
+  },
+  {
+    "task": "fastapi",
+    "first_pass": true,
+    "completed": true,
+    "repair_attempts": 0,
+    "coverage": 95.0,
+    "passed": 8,
+    "seconds": 21.49,
+    "independent_passed": true,
+    "tokens": 0,
+    "single_pass_success": true,
+    "baseline_test_seconds": 12.71
+  }
+]

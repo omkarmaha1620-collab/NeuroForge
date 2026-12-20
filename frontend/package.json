@@ -1,15 +1,37 @@
 {
-  "name":"neuroforge","private":true,"version":"0.1.0","type":"module",
-  "scripts":{"dev":"vite","build":"tsc --noEmit && vite build","test":"vitest run","e2e":"playwright test"},
-  "dependencies":{
-    "@fontsource-variable/inter":"^5.2.5","@fontsource/jetbrains-mono":"^5.2.5",
-    "react":"^19.1.1","react-dom":"^19.1.1","lucide-react":"^0.545.0",
-    "@monaco-editor/react":"^4.7.0","monaco-editor":"0.52.2","recharts":"^3.2.0"
+  "name": "neuroforge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run src",
+    "e2e": "playwright test"
   },
-  "devDependencies":{
-    "@vitejs/plugin-react":"^5.0.4","vite":"^7.1.10","typescript":"~5.9.3",
-    "@types/react":"^19.1.16","@types/react-dom":"^19.1.9","@types/node":"^24.7.2",
-    "tailwindcss":"^4.1.14","@tailwindcss/vite":"^4.1.14",
-    "vitest":"^4.0.0","@playwright/test":"^1.56.0","@testing-library/react":"^16.3","jsdom":"^27.0.1","prettier":"^3.6"
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource/jetbrains-mono": "^5.2.5",
+    "@monaco-editor/react": "^4.7.0",
+    "lucide-react": "^0.545.0",
+    "monaco-editor": "0.52.2",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "recharts": "^3.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "@tailwindcss/vite": "^4.1.14",
+    "@testing-library/react": "^16.3",
+    "@types/node": "^24.7.2",
+    "@types/react": "^19.1.16",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.4",
+    "jsdom": "^27.0.1",
+    "prettier": "^3.6",
+    "tailwindcss": "^4.1.14",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.10",
+    "vitest": "^4.0.0"
   }
 }
