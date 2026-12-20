@@ -1,9 +1,7 @@
 FROM node:24-bookworm-slim AS client
 WORKDIR /web
-COPY frontend/package*.json ./
-RUN --mount=type=secret,id=proxy_ca if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi && npm ci --no-fund --no-audit
 COPY frontend ./
-RUN npm run build
+RUN --mount=type=secret,id=proxy_ca if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi && npm ci --no-fund --no-audit && npm run build
 
 FROM python:3.12-slim AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
