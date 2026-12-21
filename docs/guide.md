@@ -10,7 +10,7 @@ Click a path to open a tab. Create a source file with the add-file icon. Save wi
 
 In the assistant, use the plus button to include a file name as retrieval context. Demo mode recognizes requests to run, test, debug, review or scan. Other demo questions return indexed summaries. The clock button shows recent conversations. In model mode the assistant proposes an edit using the prompt and relevant snippets. Approve only when the provider and source sharing are acceptable.
 
-**Run** starts main.py, app.py, src/main.py or a package entry point inside a new container. Web templates issue a local in-process request and exit. **Test** runs pytest with coverage. **Debug** executes and tests, saves each validated repair as a version, and repeats within the attempt limit. Use the bottom panel’s full report control to see complete logs. A cancelled or interrupted workflow retains the last completed checkpoint. Resume starts a new run from that checkpoint. Use History to compare or restore versions. Restoration retains protected tests.
+**Run** opens the preview. **Run script** starts main.py, app.py, src/main.py or a package entry point inside a new container. Web templates issue a local in-process request and exit. **Test** runs pytest with coverage. **Debug** executes and tests, saves each validated repair as a version, and repeats within the attempt limit. Use the bottom panel’s full report control to see complete logs. A cancelled or interrupted workflow retains the last completed checkpoint. Resume starts a new run from that checkpoint. Use History to compare or restore versions. Restoration retains protected tests.
 
 **Export** downloads saved source only. Unsaved editor text and temporary runtime files are excluded. The GitHub view offers explicit import and draft PR creation for an authorized repository. Review source and destination first. The target needs an existing default branch. No merge or force-push is performed. Files under .github are omitted from draft commits.
 
@@ -18,7 +18,19 @@ In the assistant, use the plus button to include a file name as retrieval contex
 
 ### Attendance
 
-Create a Python script called Attendance and keep the default attendance brief. Generate, then inspect main.py and tests/test_attendance.py. Run prints 90.0% for 18 of 20 classes. Tests cover complete attendance, zero, rounding, invalid counts and invalid types. Export the ZIP.
+Create a Python script called Attendance and keep the default attendance brief. Generate, then inspect main.py and tests/test_attendance.py. Click **Run**. In **1 · Input**, enter 50 for **Total classes** and 35 for **Classes attended**. Click **Calculate attendance**. In **2 · Output**, the calculator shows 70.0%. Change the numbers and calculate again. To run the original example with its saved defaults, select **Run original script** and then **Run script**.
+
+![Attendance calculator with editable fields and output](preview.png)
+
+The calculator form recognizes the bundled attendance example and calls the saved function in a disposable container. Your source stays unchanged. There is no automatic eligibility threshold.
+
+### Interactive Python
+
+For Python scripts using input(), enter one answer per line before starting or wait for the prompt in Output and type a response in the live input field. Press Enter to send a line. Only simple literal prompts are detected ahead of time. Avoid entering secrets. Input may appear in program logs. The wall-clock timeout includes time spent waiting for answers. **Stop** cancels execution. **Restart** launches a fresh process after the previous run ends. The expand icon fills the browser window.
+
+### Calculator tests
+
+ Tests cover complete attendance, zero, rounding, invalid counts and invalid types. Export the ZIP.
 
 ### Repair an imported bug
 

@@ -31,6 +31,12 @@ Open [localhost on port 3000](http://127.0.0.1:3000). Omitting the runner switch
 
 On Windows on ARM, prefer an ARM64 WSL2 distribution with Python 3.12, Node 24 and Linux containers. Native Windows availability depends on the Python and Node wheel and binary packages for your architecture. See [installation and deployment](docs/installation.md).
 
+## Run the attendance calculator
+
+Open a Python attendance project and click **Run**. Enter **50** total classes and **35** attended. Click **Calculate attendance** to see **70.0%** in Output. No source edits are needed. See the [illustrated guide](docs/guide.md#attendance).
+
+When upgrading, rebuild the runner image and apply Alembic migrations before starting the updated backend. The runner now reads a JSON header followed by standard input.
+
 ## Try the workspace
 
 1. The first visit creates a guest session with a copy of a **recorded deterministic demo**. Use **Test** to produce fresh results. Register through the avatar to retain guest projects.

@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from . import db as m
 from .auth import authenticated, profile, throttle
@@ -27,6 +27,9 @@ class New(BaseModel):
 
 class Operation(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    interactive: bool = False
+    stdin: str = Field(default="", max_length=4096, pattern=r"^[^\x00]*$")
+    attendance: tuple[int, int] | None = None
     action: Literal["generate", "run", "test", "debug", "security", "review", "explain", "edit"]
     provider: Literal["demo", "model"] = "demo"
     prompt: str = Field(default="", max_length=4000)
@@ -314,6 +317,12 @@ def start(
         raise ValueError("Use a new empty project to generate.")
     if data.action != "generate" and not p.revision:
         raise ValueError("Generate or add files first.")
+    if data.action != "run" and (data.interactive or data.stdin or data.attendance):
+        raise ValueError("Only Run accepts input.")
+    if data.attendance:
+        present, total = data.attendance
+        if not 0 <= present <= total <= 1000000 or total == 0 or data.interactive or data.stdin:
+            raise ValueError("Enter valid attendance counts between 0 and 1,000,000.")
     throttle(user.id, 20)
     run = queue(
         db,
@@ -321,6 +330,9 @@ def start(
         data.action,
         data.prompt or (p.description if data.action == "generate" else data.action.title()),
         data.provider,
+        stdin=data.stdin,
+        interactive=data.interactive,
+        attendance=data.attendance,
     )
     if not settings.external_worker:
         background.add_task(perform, run.id)
@@ -385,3 +397,25 @@ def events(p=Depends(owned)):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+class Line(BaseModel):
+    text: str = Field(max_length=1024, pattern=r"^[^\x00\r\n]*$")
+
+
+@router.post("/{pid}/runs/{rid}/input")
+def send_input(rid: str, data: Line, p=Depends(owned), db=Depends(m.db_session)):
+    if p.active != rid:
+        raise HTTPException(409, "This program is no longer running.")
+    throttle("input-" + rid, 60)
+    result = db.execute(
+        update(m.RunInput)
+        .where(
+            m.RunInput.run_id == rid, m.RunInput.interactive.is_(True), m.RunInput.pending.is_(None)
+        )
+        .values(pending=data.text + "\n")
+    )
+    if not result.rowcount:
+        raise HTTPException(409, "Input is pending or this run does not accept live input.")
+    db.commit()
+    return {"queued": True}

@@ -860,6 +860,65 @@
         }
       }
     },
+    "/api/projects/{pid}/runs/{rid}/input": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Send Input",
+        "operationId": "send_input_api_projects__pid__runs__rid__input_post",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Line"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/github/status": {
       "get": {
         "tags": [
@@ -1082,6 +1141,21 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Line": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^[^\\x00\\r\\n]*$",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Line"
+      },
       "New": {
         "properties": {
           "name": {
@@ -1117,6 +1191,39 @@
       },
       "Operation": {
         "properties": {
+          "interactive": {
+            "type": "boolean",
+            "title": "Interactive",
+            "default": false
+          },
+          "stdin": {
+            "type": "string",
+            "maxLength": 4096,
+            "pattern": "^[^\\x00]*$",
+            "title": "Stdin",
+            "default": ""
+          },
+          "attendance": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance"
+          },
           "action": {
             "type": "string",
             "enum": [

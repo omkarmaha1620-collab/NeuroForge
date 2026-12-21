@@ -2,10 +2,14 @@
 
 The first self-hosted prototype supports accounts, a recorded demo workspace, project generation, imports, a Monaco editor, live workflow events, isolated execution, testing, selected automatic repairs, code and security reports, search, history, rollback, export and opt-in GitHub operations.
 
+## Interactive execution update
+
+The Run preview supports a dedicated attendance form, Python standard input before and during execution, streamed output and full-screen mode. The preview does not host a persistent web server. Web templates still run in-process checks.
+
 ## Verified locally
 
-- 27 backend tests passed with 81% statement coverage. Ruff and Bandit at medium severity passed.
-- The frontend production build, 2 unit tests and 3 Chromium scenarios passed.
+- 28 backend tests passed with 81% statement coverage. Ruff and Bandit at medium severity passed.
+- The frontend production build, 2 unit tests and 4 Chromium scenarios passed.
 - SQLite and PostgreSQL migrations passed. PostgreSQL also served a guest project.
 - Docker isolation checks and all three [benchmark scenarios](docs/evaluation.md) passed.
 

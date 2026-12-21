@@ -68,12 +68,27 @@ def available():
         return False
 
 
-def execute(files, command, cancelled=lambda: False, stream=lambda text: None):
+def execute(
+    files,
+    command,
+    cancelled=lambda: False,
+    stream=lambda text: None,
+    *,
+    attendance=None,
+    stdin="",
+    next_line=None,
+):
     if command not in {"run", "test"}:
         raise ValueError("Unsupported command.")
     if not settings.runner_enabled or not shutil.which("docker"):
         raise ValueError("Isolated execution is disabled. Configure the Docker runner.")
-    body = json.dumps({"files": validate(files), "command": command}).encode()
+    body = (
+        json.dumps(
+            {"files": validate(files), "command": command, "attendance": attendance}
+        ).encode()
+        + b"\n"
+        + stdin.encode()
+    )
     name = "nf-" + uuid.uuid4().hex
     t = time.monotonic()
     while not capacity.acquire(timeout=0.2):
@@ -93,8 +108,13 @@ def execute(files, command, cancelled=lambda: False, stream=lambda text: None):
                 try:
                     with proc.stdin as pipe:
                         view = memoryview(body)
-                        while view:
-                            view = view[pipe.write(view) :]
+                        while True:
+                            while view:
+                                view = view[pipe.write(view) :]
+                            if not next_line or proc.poll() is not None:
+                                return
+                            time.sleep(0.25)
+                            view = memoryview((next_line() or "").encode())
                 except BrokenPipeError:
                     return
 
@@ -105,7 +125,8 @@ def execute(files, command, cancelled=lambda: False, stream=lambda text: None):
                         return
                     output.extend(chunk)
 
-            threading.Thread(target=feed, daemon=True).start()
+            writer = threading.Thread(target=feed, daemon=True)
+            writer.start()
             reader = threading.Thread(target=read, daemon=True)
             reader.start()
             start = time.monotonic()
@@ -135,6 +156,7 @@ def execute(files, command, cancelled=lambda: False, stream=lambda text: None):
                         stderr=subprocess.DEVNULL,
                     )
                 reader.join(timeout=2)
+                writer.join(timeout=2)
             text = output.decode(errors="replace").replace("\x00", "")
             if len(output) >= 65536:
                 reason = "Output limit reached"

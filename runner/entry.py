@@ -60,7 +60,7 @@ def restrict():
 
 
 restrict()
-request = json.load(sys.stdin)
+request = json.loads(sys.stdin.readline())
 root = Path.cwd() / "project"
 root.mkdir()
 os.chdir(root)
@@ -79,7 +79,13 @@ if request["command"] == "run":
     if not target:
         sys.exit("No supported entry point. Add main.py, app.py or package/__main__.py.")
     print(f"$ python {target}")
-    runpy.run_path(target, run_name="__main__")
+    if request.get("attendance") is not None:
+        present, total = request["attendance"]
+        namespace = runpy.run_path(target, run_name="__preview__")
+        value = namespace["attendance"](present, total)
+        print(f"Attendance: {value}%")
+    else:
+        runpy.run_path(target, run_name="__main__")
 elif request["command"] == "test":
     import pytest
 

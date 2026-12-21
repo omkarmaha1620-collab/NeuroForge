@@ -1420,3 +1420,58 @@ button.card:hover {
 .output {
   scrollbar-gutter: stable;
 }
+.preview {
+  width: min(615px, 100%);
+}
+.preview.wide {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+.previewBox {
+  background: #111219;
+  border: 1px solid #313342;
+  padding: 18px;
+  border-radius: 12px;
+}
+.previewBox strong {
+  font-size: 13px;
+  color: #b9a3ff;
+}
+.counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.dialog .counts input {
+  font-size: 18px;
+  background: #20212b;
+}
+.percentage span {
+  font-size: 40px;
+  letter-spacing: -0.05em;
+  font-weight: 650;
+  color: var(--green);
+}
+.percentage progress {
+  accent-color: var(--green);
+  margin: 10px 0;
+}
+.preview pre {
+  margin: 0;
+  max-height: 30vh;
+}
+.preview.wide pre {
+  max-height: 42vh;
+}
+@media (max-width: 480px) {
+  .counts {
+    grid-template-columns: 1fr;
+  }
+  .previewBox {
+    padding: 12px;
+  }
+  .preview .stack {
+    gap: 10px;
+  }
+}

@@ -33,6 +33,9 @@ TOOLS = {
 
 def initialize(recover_queued=True):
     with m.Session() as db:
+        db.query(m.RunInput).filter(
+            m.RunInput.run_id.in_(select(m.WorkflowRun.id).filter_by(status="running"))
+        ).delete(synchronize_session=False)
         statuses = ["running", "queued"] if recover_queued else ["running"]
         for role, tools in TOOLS.items():
             if not db.scalar(select(m.Agent).filter_by(role=role)):
@@ -65,7 +68,7 @@ class Cancelled(Exception):
     pass
 
 
-def queue(db, project, action, prompt, mode):
+def queue(db, project, action, prompt, mode, *, stdin="", interactive=False, attendance=None):
     run = m.WorkflowRun(
         project_id=project.id,
         action=action,
@@ -75,6 +78,15 @@ def queue(db, project, action, prompt, mode):
     )
     db.add(run)
     db.flush()
+    if interactive or stdin or attendance:
+        db.add(
+            m.RunInput(
+                run_id=run.id,
+                pending=(stdin.rstrip("\n") + "\n") if stdin else None,
+                interactive=interactive,
+                attendance=attendance,
+            )
+        )
     claim = db.execute(
         update(m.Project)
         .where(
@@ -276,7 +288,27 @@ class Workflow:
             log.output = data
             self.db.commit()
 
-        result = runner.execute(self.tree, command, self.cancelled, stream)
+        options = {}
+        channel = self.db.scalar(select(m.RunInput).filter_by(run_id=self.run.id))
+        if channel and command == "run":
+
+            def read_line():
+                with m.Session() as session:
+                    row = session.get(m.RunInput, channel.id)
+                    if row and row.pending is not None:
+                        text = row.pending
+                        row.pending = None
+                        session.commit()
+                        return text
+
+            options = dict(
+                attendance=channel.attendance,
+                stdin=channel.pending or "",
+                next_line=read_line if channel.interactive else None,
+            )
+            channel.pending = None
+            self.db.commit()
+        result = runner.execute(self.tree, command, self.cancelled, stream, **options)
         for k, v in result.items():
             setattr(log, k, v)
         self.db.commit()
@@ -495,6 +527,7 @@ def perform(run_id):
             logging.exception("Workflow failed: %s", run_id)
             db.rollback()
             status, summary = "failed", "Unexpected workflow error. Check server logs."
+        db.query(m.RunInput).filter_by(run_id=run_id).delete()
         run.status, run.summary, run.finished = status, summary, m.utc()
         if status == "completed":
             run.progress = 100

@@ -1,3 +1,4 @@
+import Preview from "./Preview";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -65,6 +66,7 @@ function App() {
   const [projects, setProjects] = useState<Short[]>([]);
   const [page, setPage] = useState<Page>(selectPage);
   const [err, error] = useState("");
+  const [preview, showPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [info, message] = useState("");
   const [model, setModel] = useState(false);
@@ -385,6 +387,9 @@ function App() {
         </button>
         <div className="grow" />
         <div className="runbar">
+          {active && last?.action === "run" && (
+            <button onClick={() => showPreview(true)}>Output</button>
+          )}
           {active ? (
             <button className="stop" onClick={cancel}>
               <Square size={13} fill="currentColor" />
@@ -393,7 +398,11 @@ function App() {
           ) : (
             <button
               className="primary run"
-              onClick={() => start("run")}
+              onClick={() =>
+                dirty
+                  ? error("Save changes before running.")
+                  : showPreview(true)
+              }
               disabled={busy || !p.revision}
             >
               <Play size={15} fill="currentColor" />
@@ -723,6 +732,14 @@ function App() {
           )}
         </span>
       </footer>
+      <Preview
+        key={p.id + "-" + p.revision}
+        project={p}
+        visible={preview}
+        close={() => showPreview(false)}
+        refresh={refresh}
+        cancel={cancel}
+      />
       {showPage && (
         <Pages
           key={page}

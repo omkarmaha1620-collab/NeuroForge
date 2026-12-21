@@ -78,3 +78,54 @@ test("generate and test a new attendance project", async ({ page }) => {
   );
   await expect(page.locator(".output")).toContainText("8 passed");
 });
+
+test("attendance form and interactive Python input", async ({ page }) => {
+  test.skip(!process.env.TEST_RUNNER, "Requires Docker runner");
+  await page.goto("/");
+  await expect(page.locator(".projectname")).toBeVisible();
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post("/api/projects" + path, {
+      headers: { "X-NeuroForge": "1" },
+      data,
+    });
+    expect(res.ok()).toBeTruthy();
+    return res.json();
+  };
+  const project = await post("", { name: "Calculator", kind: "script" });
+  const add = async (content: string, revision: number) => {
+    const res = await page.request.put(
+      "/api/projects/" + project.id + "/files",
+      {
+        headers: { "X-NeuroForge": "1" },
+        data: { path: "main.py", content, revision, approved: true },
+      },
+    );
+    expect(res.ok()).toBeTruthy();
+    await page.evaluate((id) => (localStorage.nfProject = id), project.id);
+    await page.reload();
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+  };
+  await add(
+    "def attendance(present, total):\n    return round(present / total * 100, 2)\nprint_example = False\nif __name__ == '__main__':\n    print(attendance(18, 20))",
+    0,
+  );
+  await page.getByLabel("Total classes").fill("50");
+  await page.getByLabel("Classes attended").fill("51");
+  const calc = page.getByRole("button", { name: "Calculate attendance" });
+  await expect(calc).toBeDisabled();
+  await page.getByLabel("Classes attended").fill("35");
+  await calc.click();
+  await expect(page.locator(".percentage")).toContainText("70.0%", {
+    timeout: 55000,
+  });
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await expect(page.locator(".preview")).toHaveClass(/wide/);
+  await add('print("Welcome " + input("Name? "))', 1);
+  await page.getByRole("button", { name: "Run script" }).click();
+  await expect(page.locator(".preview pre")).toContainText("Name?", {
+    timeout: 45000,
+  });
+  await page.getByLabel("Live input").fill("Ada");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".preview pre")).toContainText("Welcome Ada");
+});

@@ -226,3 +226,30 @@ def test_recovery(guest, monkeypatch):
     initialize()
     assert guest.get(url + "/runs/" + rid).json()["status"] == "interrupted"
     assert guest.get(url).json()["active"] is None
+
+
+def test_preview_input_channel(guest, monkeypatch):
+    from app.workflows.engine import perform
+
+    monkeypatch.setattr(settings, "external_worker", True)
+    pid = guest.post(base + "/sample").json()["id"]
+    url = base + "/" + pid
+    args = {"action": "run", "revision": 1}
+    assert guest.post(url + "/workflows", json=args | {"attendance": [9, 0]}).status_code == 422
+    assert (
+        guest.post(url + "/workflows", json=args | {"action": "test", "stdin": "oops"}).status_code
+        == 422
+    )
+    rid = guest.post(url + "/workflows", json=args | {"interactive": True}).json()["id"]
+    endpoint = url + "/runs/" + rid + "/input"
+    assert guest.post(endpoint, json={"text": "Ada"}).is_success
+    assert guest.post(endpoint, json={"text": "extra"}).status_code == 409
+
+    def execute(*args, **options):
+        assert options["stdin"] == "Ada\n"
+        return dict(output="Hello Ada", exit_code=0, elapsed_ms=1)
+
+    monkeypatch.setattr(runner, "execute", execute)
+    perform(rid)
+    assert guest.get(url + "/runs/" + rid).json()["status"] == "completed"
+    assert guest.post(endpoint, json={"text": "extra"}).status_code == 409

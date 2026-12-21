@@ -184,3 +184,11 @@ class GitHubConnection(Child, Base):
     branch: Mapped[str]
     base_sha: Mapped[str]
     pull_url: Mapped[str] = mapped_column(default="")
+
+
+class RunInput(RunChild, Base):
+    __tablename__ = "run_inputs"
+    __table_args__ = (UniqueConstraint("run_id"),)
+    pending: Mapped[str | None] = mapped_column(Text)
+    attendance: Mapped[list | None] = mapped_column(JSON)
+    interactive: Mapped[bool]
