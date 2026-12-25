@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from .config import settings
 from .agents.provider import probe
+from .config import settings
 from .db import Login, User, db_session, uid, utc
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
