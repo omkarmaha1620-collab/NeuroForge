@@ -69,10 +69,33 @@ def probe():
         content = response.json()["choices"][0]["message"]["content"]
         if json.loads(content).get("ok") is not True:
             raise ValueError("Model returned an unexpected JSON response.")
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status == 401:
+            message = "Model key was rejected (HTTP 401). Check MODEL_KEY."
+        elif status == 403:
+            message = "Model access was denied (HTTP 403). Check account or model permissions."
+        elif status == 404:
+            message = "Model or endpoint was not found (HTTP 404). Check MODEL_NAME and MODEL_BASE_URL."
+        elif status == 429:
+            try:
+                code = exc.response.json().get("error", {}).get("code")
+            except (ValueError, AttributeError):
+                code = None
+            message = (
+                "Model quota is exhausted (HTTP 429). Check API billing and usage limits."
+                if code == "insufficient_quota"
+                else "Model rate limit reached (HTTP 429). Try again later or check API limits."
+            )
+        elif status == 400:
+            message = "Model rejected the request (HTTP 400). Check MODEL_NAME and JSON response support."
+        else:
+            message = f"Model provider returned HTTP {status}. Check provider status."
+        raise ValueError(message) from exc
+    except httpx.TimeoutException as exc:
+        raise ValueError("Model connection timed out. Check MODEL_BASE_URL and network access.") from exc
     except httpx.HTTPError as exc:
-        raise ValueError(
-            "Model connection failed. Check MODEL_BASE_URL, MODEL_NAME and MODEL_KEY."
-        ) from exc
+        raise ValueError("Could not reach the model endpoint. Check MODEL_BASE_URL and network access.") from exc
     except (KeyError, IndexError, TypeError, json.JSONDecodeError, AttributeError) as exc:
         raise ValueError("Model did not return a valid JSON object response.") from exc
     return {"connected": True, "model": settings.model_name}

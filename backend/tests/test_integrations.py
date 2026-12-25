@@ -99,3 +99,27 @@ def test_model_probe_rejects_invalid_reply(monkeypatch):
     )
     with pytest.raises(ValueError, match="valid JSON"):
         probe()
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (401, {}, "MODEL_KEY"),
+        (403, {}, "permissions"),
+        (404, {}, "MODEL_NAME"),
+        (400, {}, "JSON response"),
+        (429, {"error": {"code": "insufficient_quota"}}, "billing"),
+        (429, {"error": {"code": "rate_limit_exceeded"}}, "rate limit"),
+    ],
+)
+def test_model_probe_explains_provider_status(monkeypatch, status, body, expected):
+    monkeypatch.setattr(settings, "model_key", "test")
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **kwargs: httpx.Response(
+            status, request=httpx.Request("POST", url), json=body
+        ),
+    )
+    with pytest.raises(ValueError, match=expected):
+        probe()
