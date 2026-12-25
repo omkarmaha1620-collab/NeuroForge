@@ -1,0 +1,22 @@
+# Development status
+
+The first self-hosted prototype supports accounts, a recorded demo workspace, project generation, imports, a Monaco editor, live workflow events, isolated execution, testing, selected automatic repairs, code and security reports, search, history, rollback, export and opt-in GitHub operations.
+
+## Interactive execution update
+
+The Run preview supports a dedicated attendance form, Python standard input before and during execution, streamed output and full-screen mode. The preview does not host a persistent web server. Web templates still run in-process checks.
+
+## Verified locally
+
+- 28 backend tests passed with 81% statement coverage. Ruff and Bandit at medium severity passed.
+- The frontend production build, 2 unit tests and 4 Chromium scenarios passed.
+- SQLite and PostgreSQL migrations passed. PostgreSQL also served a guest project.
+- Docker isolation checks and all three [benchmark scenarios](docs/evaluation.md) passed.
+
+## Remaining work
+
+- Validate a live model and GitHub App with user-provided credentials. Provider and publishing tests used simulated responses.
+- Verify Windows, ARM, and the optional multi-container worker deployment. A slow Docker startup can exceed the wall limit. Inspect stopped containers after abnormal termination.
+- Expand beyond fixed Python, package, FastAPI and Flask templates. Custom authentication and student registration require additional code. Web execution currently uses in-process requests.
+- Add learned embeddings or ChromaDB, deeper cross-file analysis and independent model comparisons. Current security rules are heuristic.
+- Before public hosting, harden guest access, quotas, retention, worker supervision, sandbox monitoring and authentication. Use a dedicated trusted environment.

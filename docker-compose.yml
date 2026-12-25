@@ -1,0 +1,46 @@
+name: neuroforge
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Choose a URL-safe PostgreSQL password in .env}
+      POSTGRES_DB: neuroforge
+      POSTGRES_USER: neuroforge
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U neuroforge"]
+      interval: 3s
+      retries: 25
+      timeout: 5s
+    volumes:
+      - data:/var/lib/postgresql/data
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://neuroforge:${POSTGRES_PASSWORD}@db/neuroforge
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      RUNNER_ENABLED: "false"
+      MODEL_KEY: ${MODEL_KEY:-}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.openai.com/v1}
+      MODEL_NAME: ${MODEL_NAME:-gpt-4.1-mini}
+      OPERATOR_ID: ${OPERATOR_ID:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_CALLBACK: ${GITHUB_CALLBACK:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/health')"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,noexec,nosuid,nodev"]
+volumes:
+  data: {}
