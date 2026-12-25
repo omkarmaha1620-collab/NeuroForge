@@ -122,9 +122,9 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
-psycopg==3.3.10
+psycopg==3.3.10 ; (sys_platform != 'win32' or (platform_machine != 'ARM64' and platform_machine != 'arm64'))
     # via -r backend/requirements.in
-psycopg-binary==3.3.10 ; implementation_name != 'pypy'
+psycopg-binary==3.3.10 ; implementation_name != 'pypy' and (sys_platform != 'win32' or (platform_machine != 'ARM64' and platform_machine != 'arm64'))
     # via psycopg
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
