@@ -59,8 +59,9 @@ Copy .env.example to .env in the repository root. Environment variables override
 
 1. Register, open Settings and copy the account ID to OPERATOR_ID. Confirm account ownership before granting this access.
 2. Set MODEL_BASE_URL to a trusted HTTPS OpenAI-compatible base URL ending in /v1, MODEL_NAME to a model supporting JSON object responses, and MODEL_KEY to its secret. The client sends POST requests to /chat/completions. A trusted local server can use a loopback URL with ALLOW_LOCAL_MODEL=true and no key.
-3. Restart and select the model from the assistant or project form. Each model-backed workflow requires confirmation. Files, errors and prompts sent to the model can contain sensitive information. Do not approve sharing confidential code without authorization. No model key is exposed to the browser or runner.
-4. When usage is missing the adapter charges the reserved budget conservatively. A 429 response gets one delayed retry. Invalid patches and exhausted budgets fail visibly.
+3. Restart, open Settings and click **Test model connection**. This sends a short JSON probe without project data. A successful check confirms the endpoint accepts the configured key and JSON response format.
+4. Select the model under Generation mode, create a new project and enter your requirements. Click **Generate project**. Each model-backed workflow requires confirmation. Files, errors and prompts sent to the model can contain sensitive information. Do not approve sharing confidential code without authorization. No model key is exposed to the browser or runner.
+5. When usage is missing the adapter charges the reserved budget conservatively. A 429 response gets one delayed retry. Invalid patches and exhausted budgets fail visibly.
 
 ### Connect GitHub
 

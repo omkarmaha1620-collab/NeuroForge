@@ -45,6 +45,39 @@ def apply(original, patch, role):
     return validate(original | changed)
 
 
+def probe():
+    """Check the configured chat endpoint without sending project data."""
+    if not settings.model_ready:
+        raise ValueError("No model configured. Set MODEL_KEY or ALLOW_LOCAL_MODEL.")
+    headers = {"Authorization": "Bearer " + settings.model_key} if settings.model_key else {}
+    try:
+        response = httpx.post(
+            settings.model_base_url.rstrip("/") + "/chat/completions",
+            timeout=15,
+            headers=headers,
+            json={
+                "model": settings.model_name,
+                "messages": [
+                    {"role": "system", "content": "Reply with a JSON object only."},
+                    {"role": "user", "content": 'Return {"ok":true}.'},
+                ],
+                "max_tokens": 32,
+                "response_format": {"type": "json_object"},
+            },
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        if json.loads(content).get("ok") is not True:
+            raise ValueError("Model returned an unexpected JSON response.")
+    except httpx.HTTPError as exc:
+        raise ValueError(
+            "Model connection failed. Check MODEL_BASE_URL, MODEL_NAME and MODEL_KEY."
+        ) from exc
+    except (KeyError, IndexError, TypeError, json.JSONDecodeError, AttributeError) as exc:
+        raise ValueError("Model did not return a valid JSON object response.") from exc
+    return {"connected": True, "model": settings.model_name}
+
+
 def complete(schema, role, context, run, db):
     if not settings.model_ready:
         raise ValueError("No model configured.")

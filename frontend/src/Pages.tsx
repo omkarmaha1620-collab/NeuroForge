@@ -94,6 +94,8 @@ export default function Pages({
   >([]);
   const [selected, select] = useState(0);
   const [password, setPassword] = useState("");
+  const [modelCheck, setModelCheck] = useState("");
+  const [checkingModel, setCheckingModel] = useState(false);
   const path = "projects/" + p.id;
   const run = p.runs[selected];
   const tests = p.runs.filter((r) => r.tests.length);
@@ -574,11 +576,34 @@ export default function Pages({
               )}
               <p className="hint">Account ID · {user.id}</p>
               {provider}
-              {!user.model && (
+              {user.model ? (
+                <div className="stack">
+                  <p className="hint">Model configured: {user.model}. Test the connection before generating a custom project.</p>
+                  <button
+                    type="button"
+                    disabled={checkingModel}
+                    onClick={async () => {
+                      setCheckingModel(true);
+                      setModelCheck("");
+                      try {
+                        const result = await api<{ connected: boolean; model: string }>("auth/model/test", {});
+                        setModelCheck("Connected to " + result.model + ". You can select it under Generation mode.");
+                      } catch (error) {
+                        setModelCheck(error instanceof Error ? error.message : "Connection failed.");
+                      } finally {
+                        setCheckingModel(false);
+                      }
+                    }}
+                  >
+                    {checkingModel ? "Checking…" : "Test model connection"}
+                  </button>
+                  {modelCheck && <p role="status" className="hint">{modelCheck}</p>}
+                </div>
+              ) : (
                 <p className="hint">
-                  For custom generation, the server operator sets OPERATOR_ID,
-                  MODEL_BASE_URL, MODEL_NAME and a backend key or local model
-                  flag. Demo mode uses no LLM.
+                  To generate from your own requirements, register and copy your Account ID above.
+                  In the root .env file, set OPERATOR_ID to that ID, MODEL_KEY to your provider key,
+                  and optionally change MODEL_BASE_URL and MODEL_NAME. Restart NeuroForge, then return here.
                 </p>
               )}
               <label>

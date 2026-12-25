@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .config import settings
+from .agents.provider import probe
 from .db import Login, User, db_session, uid, utc
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
@@ -92,6 +93,14 @@ def session_for(db, user, response):
 @router.get("/me")
 def me(user=Depends(authenticated)):
     return profile(user)
+
+
+@router.post("/model/test")
+def test_model(request: Request, user=Depends(authenticated)):
+    throttle("model-test:" + user.id, limit=5)
+    if user.guest or user.id != settings.operator_id or not settings.model_ready:
+        raise HTTPException(403, "Model access requires a configured operator account.")
+    return probe()
 
 
 @router.post("/guest")

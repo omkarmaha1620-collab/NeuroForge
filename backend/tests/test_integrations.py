@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.agents.provider import Patch, complete
+from app.agents.provider import Patch, complete, probe
 from app.config import settings
 from app.integrations.github import GitHub, Repository
 
@@ -56,3 +56,46 @@ def test_structured_provider(monkeypatch):
     assert run.tokens == 21 and response.files["main.py"] == "pass"
     with pytest.raises(ValueError):
         complete(Patch, "coding", {"data": "x" * 100000}, run, None)
+
+
+def test_model_probe_and_operator_access(client, monkeypatch):
+    monkeypatch.setattr(settings, "model_key", "example-secret")
+    seen = []
+
+    def stub(url, **kwargs):
+        seen.append((url, kwargs))
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": '{"ok":true}'}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", stub)
+    assert client.post("/api/auth/model/test").status_code == 401
+    client.post("/api/auth/guest")
+    assert client.post("/api/auth/model/test").status_code == 403
+    user = client.post(
+        "/api/auth/register",
+        json={"email": "model@example.com", "password": "valid-password"},
+    ).json()
+    monkeypatch.setattr(settings, "operator_id", user["id"])
+    assert client.post("/api/auth/model/test").json() == {
+        "connected": True, "model": settings.model_name
+    }
+    assert seen[0][1]["headers"]["Authorization"] == "Bearer example-secret"
+    assert "example-secret" not in str(seen[0][1]["json"])
+
+
+def test_model_probe_rejects_invalid_reply(monkeypatch):
+    monkeypatch.setattr(settings, "model_key", "test")
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **kwargs: httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": "not json"}}]},
+        ),
+    )
+    with pytest.raises(ValueError, match="valid JSON"):
+        probe()
