@@ -250,7 +250,13 @@ class Workflow:
                 self.tree = updated
                 self.persist(updated, "Generate source files")
                 if not any(files.test_path(p) and p.endswith(".py") for p in updated):
-                    tests = self.model("testing", provider.Patch, acceptance=self.design.acceptance)
+                    module = self.model(
+                        "testing", provider.TestModule, acceptance=self.design.acceptance
+                    )
+                    tests = provider.Patch(
+                        explanation="Add generated acceptance tests",
+                        files={"tests/test_generated.py": module.source},
+                    )
                     updated = provider.apply(updated, tests, "tests")
             else:
                 updated.update(templates.tests(self.project.kind))

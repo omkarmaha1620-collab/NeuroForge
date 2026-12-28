@@ -15,6 +15,15 @@ class Patch(BaseModel):
     files: dict[str, str] = Field(min_length=1, max_length=40)
 
 
+class TestModule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(
+        min_length=1,
+        description="Complete Python source for tests/test_generated.py. Import the project "
+        "functions under test and define pytest test functions with concrete assertions.",
+    )
+
+
 class Design(BaseModel):
     model_config = ConfigDict(extra="forbid")
     requirements: list[str]
