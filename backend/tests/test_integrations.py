@@ -39,6 +39,9 @@ def test_structured_provider(monkeypatch):
     monkeypatch.setattr(settings, "allow_local_model", True)
 
     def stub(*args, **kwargs):
+        requested = kwargs["json"]["response_format"]
+        assert requested["type"] == "json_schema"
+        assert requested["json_schema"]["schema"] == Patch.model_json_schema()
         return httpx.Response(
             200,
             request=httpx.Request("POST", "https://example.test"),

@@ -124,11 +124,17 @@ def complete(schema, role, context, run, db):
             "Workflow token budget exhausted. Narrow the request or increase TOKEN_LIMIT."
         )
     headers = {"Authorization": "Bearer " + settings.model_key} if settings.model_key else {}
+    response_format = {"type": "json_object"}
+    if settings.allow_local_model:
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
+        }
     for attempt in range(2):
         try:
             res = httpx.post(
                 settings.model_base_url.rstrip("/") + "/chat/completions",
-                timeout=45,
+                timeout=180 if settings.allow_local_model else 45,
                 headers=headers,
                 json={
                     "model": settings.model_name,
@@ -137,7 +143,7 @@ def complete(schema, role, context, run, db):
                         {"role": "user", "content": payload},
                     ],
                     "max_tokens": available,
-                    "response_format": {"type": "json_object"},
+                    "response_format": response_format,
                 },
             )
             if res.status_code == 429 and attempt == 0:
