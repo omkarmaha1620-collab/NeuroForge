@@ -242,6 +242,7 @@ function Exchange({
       "review",
       code?.detail.match(/\d+ files/)?.[0] || "",
     ],
+    ["Execution", "Run script", "logs", ""],
     ["Testing", "Run tests", "tests", test ? test.passed + " passed" : ""],
     [
       "Security",

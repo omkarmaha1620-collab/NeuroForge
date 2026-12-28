@@ -144,6 +144,7 @@ class Workflow:
         self.design = None
         self.failed = False
         self.trace = ""
+        self.last_check_failed = False
         self.report = "No tests executed."
         self.repair = None
         self.remote = run.provider == "model"
@@ -331,7 +332,8 @@ class Workflow:
         if command == "run":
             self.failed = False
             self.trace = ""
-        if result["exit_code"] != 0:
+        self.last_check_failed = result["exit_code"] != 0
+        if self.last_check_failed:
             self.failed = True
             self.trace += log.output[-4000:]
         if command == "test":
@@ -343,6 +345,7 @@ class Workflow:
                 or any(c["status"] == "skipped" for c in values["cases"])
             ):
                 self.failed = True
+                self.last_check_failed = True
             self.report = f"{values['passed']} passed, {values['failed']} failed. Coverage: {values['coverage']}%."
             if self.repair:
                 self.repair.outcome = "failed" if self.failed else "passed"
@@ -355,7 +358,12 @@ class Workflow:
         old = self.tree
         try:
             patch = (
-                self.model("repair", provider.Patch, traceback=self.trace[-3000:])
+                self.model(
+                    "repair", provider.Patch, traceback=self.trace[-3000:],
+                    verification=self.report, entrypoint=self.tree.get("main.py", "")[:6000],
+                    launch="python main.py (no arguments); use the example from the project brief",
+                    project_brief=self.project.description,
+                )
                 if self.remote
                 else demo_repair(old, self.trace)
             )
@@ -373,6 +381,11 @@ class Workflow:
                 )
             )
             self.db.commit()
+            if self.remote and str(exc) == "No validated changes.":
+                if self.run.attempts < settings.max_repairs:
+                    self.trace += "\nPrevious repair repeated unchanged files. Return corrected source."
+                    return self.debug()
+                raise ValueError(f"Repair made no changes. {self.trace[-450:]}") from exc
             raise
         self.repair = m.DebuggingHistory(
             run_id=self.run.id,
@@ -466,7 +479,7 @@ class Workflow:
         self.check()
         task.elapsed_ms = int(1000 * (time.monotonic() - start))
         task.detail = result
-        task.status = "failed" if self.failed and role in {"Execution", "Testing"} else "completed"
+        task.status = "failed" if role in {"Execution", "Testing"} and self.last_check_failed else "completed"
         self.run.progress = max(self.run.progress, progress)
         if (
             role == "Testing"
