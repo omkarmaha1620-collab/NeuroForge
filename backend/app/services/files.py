@@ -105,11 +105,12 @@ def unpack(raw, github=False):
                 raise ValueError("Too many archive members.")
             total = 0
             for item in z.infolist():
-                name = valid_path(item.orig_filename.rstrip("/"))
+                entry = item.orig_filename.replace("\\", "/")
+                name = valid_path(entry.removesuffix("/"))
                 mode = item.external_attr >> 16
                 if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR) or item.flag_bits & 1:
                     raise ValueError("Links, devices and encrypted entries are forbidden.")
-                if item.is_dir():
+                if entry.endswith("/"):
                     continue
                 if not supported(name):
                     skipped.append(name)
@@ -122,7 +123,7 @@ def unpack(raw, github=False):
                     or item.file_size > max(4096, item.compress_size * 150)
                 ):
                     raise ValueError("Unsafe archive size, ratio or duplicate.")
-                result[name] = z.read(item).decode("utf-8")
+                result[name] = z.read(item).decode("utf-8-sig")
     except (BadZipFile, UnicodeDecodeError, NotImplementedError, RuntimeError) as exc:
         raise ValueError("Expected a valid ZIP of UTF-8 source files.") from exc
     roots = {p.split("/")[0] for p in result}
