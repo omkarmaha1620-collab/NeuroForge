@@ -67,7 +67,7 @@ test("generate and test a new attendance project", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "New project", exact: true }).click();
   await page.getByLabel("Project name").fill("Roll call");
-  await page.getByText("Generate project", { exact: true }).click();
+  await page.getByText("Generate attendance demo", { exact: true }).click();
   await expect(page.locator(".projectname")).toContainText("Roll call");
   await expect(page.locator(".tab.selected")).toContainText("main.py", {
     timeout: 20000,

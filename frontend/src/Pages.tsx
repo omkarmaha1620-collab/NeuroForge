@@ -118,6 +118,11 @@ export default function Pages({
     attempt(async () => {
       if (page === "new") {
         if (dirty) throw Error("Save or discard editor changes first.");
+        if (!model && description.trim() !== examples[kind]) {
+          throw Error(
+            "Custom requirements need a model. Select your model under Generation mode, then generate again.",
+          );
+        }
         if (
           model &&
           !confirm(
@@ -451,7 +456,8 @@ export default function Pages({
                   value={kind}
                   onChange={(e) => {
                     setKind(e.target.value);
-                    setDescription(examples[e.target.value]);
+                    if (description === examples[kind])
+                      setDescription(examples[e.target.value]);
                   }}
                 >
                   <option value="script">Python script</option>
@@ -471,14 +477,28 @@ export default function Pages({
                 />
               </label>
               {!model && (
-                <p className="note">
+                <div className="note">
                   Demo mode uses fixed templates. Python generates an attendance
                   calculator. FastAPI and Flask generate a task API. Custom
                   instructions require a configured model.
-                </p>
+                  {user.model && (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => setModel(true)}
+                    >
+                      Use {user.model} for custom requirements
+                    </button>
+                  )}
+                </div>
               )}
               <button className="primary" disabled={busy}>
-                Generate project <ArrowRight size={16} />
+                {model
+                  ? "Generate project"
+                  : kind === "script" || kind === "package"
+                    ? "Generate attendance demo"
+                    : "Generate task API demo"}{" "}
+                <ArrowRight size={16} />
               </button>
             </form>
           )}
@@ -578,7 +598,10 @@ export default function Pages({
               {provider}
               {user.model ? (
                 <div className="stack">
-                  <p className="hint">Model configured: {user.model}. Test the connection before generating a custom project.</p>
+                  <p className="hint">
+                    Model configured: {user.model}. Test the connection before
+                    generating a custom project.
+                  </p>
                   <button
                     type="button"
                     disabled={checkingModel}
@@ -586,10 +609,21 @@ export default function Pages({
                       setCheckingModel(true);
                       setModelCheck("");
                       try {
-                        const result = await api<{ connected: boolean; model: string }>("auth/model/test", {});
-                        setModelCheck("Connected to " + result.model + ". You can select it under Generation mode.");
+                        const result = await api<{
+                          connected: boolean;
+                          model: string;
+                        }>("auth/model/test", {});
+                        setModelCheck(
+                          "Connected to " +
+                            result.model +
+                            ". You can select it under Generation mode.",
+                        );
                       } catch (error) {
-                        setModelCheck(error instanceof Error ? error.message : "Connection failed.");
+                        setModelCheck(
+                          error instanceof Error
+                            ? error.message
+                            : "Connection failed.",
+                        );
                       } finally {
                         setCheckingModel(false);
                       }
@@ -597,13 +631,19 @@ export default function Pages({
                   >
                     {checkingModel ? "Checking…" : "Test model connection"}
                   </button>
-                  {modelCheck && <p role="status" className="hint">{modelCheck}</p>}
+                  {modelCheck && (
+                    <p role="status" className="hint">
+                      {modelCheck}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="hint">
-                  To generate from your own requirements, register and copy your Account ID above.
-                  In the root .env file, set OPERATOR_ID to that ID, MODEL_KEY to your provider key,
-                  and optionally change MODEL_BASE_URL and MODEL_NAME. Restart NeuroForge, then return here.
+                  To generate from your own requirements, register and copy your
+                  Account ID above. In the root .env file, set OPERATOR_ID to
+                  that ID, MODEL_KEY to your provider key, and optionally change
+                  MODEL_BASE_URL and MODEL_NAME. Restart NeuroForge, then return
+                  here.
                 </p>
               )}
               <label>
