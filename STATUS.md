@@ -8,10 +8,14 @@ The Run preview supports a dedicated attendance form, Python standard input befo
 
 ## Verified locally
 
-- 28 backend tests passed with 81% statement coverage. Ruff and Bandit at medium severity passed.
+- 52 backend tests passed, including the opt-in real-Docker generation regression. Ruff and Bandit at medium severity passed. Coverage was not remeasured in this review.
 - The frontend production build, 2 unit tests and 4 Chromium scenarios passed.
 - SQLite and PostgreSQL migrations passed. PostgreSQL also served a guest project.
 - Docker isolation checks and all three [benchmark scenarios](docs/evaluation.md) passed.
+
+## Generation reliability update
+
+Configurable inference limits, staged file generation, bounded syntax repairs, truncation detection and repair progress are implemented. See [the reliability report](docs/reliability.md) for the findings, Windows setup and verification scope. The new Even Odd integration uses simulated model replies with genuine Docker execution and pytest; live Qwen generation is still unverified.
 
 ## Remaining work
 

@@ -63,6 +63,7 @@ jobs:
           python -m pip install -r backend/requirements.txt
           docker build -t neuroforge-runner:local runner
           python benchmarks/isolation.py
+          NF_REAL_RUNNER=1 python -m pytest backend/tests/test_reliability.py
           python benchmarks/verify.py
       - run: |
           cd frontend

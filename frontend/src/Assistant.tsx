@@ -243,6 +243,7 @@ function Exchange({
       code?.detail.match(/\d+ files/)?.[0] || "",
     ],
     ["Execution", "Run script", "logs", ""],
+    ["Debugging", "Repair source", "debug", ""],
     ["Testing", "Run tests", "tests", test ? test.passed + " passed" : ""],
     [
       "Security",
@@ -285,6 +286,7 @@ function Exchange({
           <div className="timeline">
             {groups.map(([role, label, page, detail]) => {
               const task = [...r.tasks].reverse().find((t) => t.role === role);
+              if (role === "Debugging" && !task) return null;
               return (
                 <button key={role} onClick={() => go(page)}>
                   <span className={"step " + task?.status}>
@@ -306,6 +308,7 @@ function Exchange({
             <span>{r.tasks.at(-1)?.role || "Queued"}</span>
             {r.progress}%
           </div>
+          <p role="status">{r.tasks.at(-1)?.detail}</p>
           <progress max={100} value={r.progress} />
         </div>
       ) : (
@@ -319,8 +322,8 @@ function Exchange({
               </div>
               {test && (
                 <p>
-                  All {test.passed} tests passed with{" "}
-                  <b>{test.coverage}% coverage</b>.{" "}
+                  All {test.passed} tests passed.{" "}
+                  {test.coverage !== null && <b>{test.coverage}% measured coverage. </b>}
                   {r.revision === p.revision
                     ? "Your project is ready to run."
                     : "This result is for v" + r.revision + "."}

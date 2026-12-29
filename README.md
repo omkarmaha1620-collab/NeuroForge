@@ -74,3 +74,13 @@ Browser tests need a running server. From frontend, run **npx playwright install
 - [Development status and limitations](STATUS.md)
 
 This prototype is designed for private use. Review its resource controls and authentication before hosting it for untrusted users. Use a dedicated machine for running untrusted projects.
+
+## Local generation and syntax recovery
+
+Custom generation plans filenames and generates one file per model request. Invalid
+Python stays in candidate memory until validation succeeds. Syntax repair has a separate
+bounded budget and appears in Debugging history. Existing tests remain protected.
+Timeouts, output limits and temperature are configurable for slow local inference.
+
+See [the reliability review](docs/reliability.md) for Windows setup, tested behavior,
+known limits and the progressive live-model verification procedure.

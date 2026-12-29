@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     model_base_url: str = "https://api.openai.com/v1"
     model_name: str = "gpt-4.1-mini"
     model_key: str = ""
+    model_timeout: float = Field(900, ge=1, le=1800)
+    model_probe_timeout: float = Field(120, ge=1, le=300)
+    model_temperature: float = Field(0, ge=0, le=2)
+    model_output_tokens: int = Field(4096, ge=256, le=16000)
+    model_context_tokens: int = Field(8192, ge=1024, le=131072)
+    model_retries: int = Field(1, ge=0, le=3)
+    syntax_repairs: int = Field(3, ge=0, le=5)
     allow_local_model: bool = False
     github_token: str = ""
     github_repositories: str = ""

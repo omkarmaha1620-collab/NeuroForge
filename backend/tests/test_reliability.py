@@ -1,0 +1,296 @@
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from app import db as m
+from app.agents import provider
+from app.config import settings
+from app.services import files, runner
+from app.workflows.engine import Cancelled, Workflow, queue
+
+
+@pytest.fixture
+def workflow(client, monkeypatch):
+    monkeypatch.setattr(settings, "syntax_repairs", 2)
+    with m.Session() as db:
+        user = m.User(email="repair@example.test", guest=False)
+        db.add(user)
+        db.flush()
+        project = m.Project(
+            owner=user.id,
+            name="Even odd",
+            kind="script",
+            description="Return whether a number is even.",
+        )
+        db.add(project)
+        db.flush()
+        run = queue(db, project, "generate", project.description, "model")
+        db.expire_all()
+        yield Workflow(db, run)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def is_even(n):\nreturn n % 2 == 0\n",
+        "def is_even(n):\n    return 'unfinished\n",
+        "def is_even(n):\n    pass\n",
+        "",
+    ],
+)
+def test_invalid_candidates_are_repaired_before_save(workflow, monkeypatch, source):
+    calls = []
+
+    def model(role, schema, **context):
+        calls.append(context)
+        return provider.SourceFile(source="def is_even(n):\n    return n % 2 == 0\n")
+
+    monkeypatch.setattr(workflow, "model", model)
+    result = workflow.apply_with_syntax_repair(
+        {}, provider.Patch(explanation="Initial candidate", files={"main.py": source}), "code"
+    )
+    assert "return n % 2" in result["main.py"]
+    assert calls[0]["invalid_source"] == source
+    assert files.sources(workflow.db, workflow.project.id) == {}
+    assert workflow.run.attempts == 0
+    history = workflow.db.query(m.DebuggingHistory).one()
+    assert history.outcome == "validated"
+
+
+def test_exhausted_syntax_budget(workflow, monkeypatch):
+    calls = []
+
+    def model(*args, **kwargs):
+        calls.append(kwargs)
+        return provider.SourceFile(source="def broken(:")
+
+    monkeypatch.setattr(workflow, "model", model)
+    with pytest.raises(ValueError, match="Syntax repair limit"):
+        workflow.apply_with_syntax_repair(
+            {}, provider.Patch(explanation="Candidate", files={"main.py": "def broken(:"}), "code"
+        )
+    assert len(calls) == 2
+    assert not files.sources(workflow.db, workflow.project.id)
+
+
+def test_invalid_new_tests_and_existing_test_protection(workflow, monkeypatch):
+    original = {"main.py": "def is_even(n):\n    return n % 2 == 0\n"}
+    monkeypatch.setattr(
+        workflow,
+        "model",
+        lambda *a, **k: provider.SourceFile(
+            source="from main import is_even\ndef test_even():\n    assert is_even(4)\n"
+        ),
+    )
+    tree = workflow.apply_with_syntax_repair(
+        original,
+        provider.Patch(
+            explanation="New test", files={"tests/test_even.py": "def test_even():\nassert True"}
+        ),
+        "tests",
+    )
+    with pytest.raises(ValueError, match="acceptance tests"):
+        workflow.apply_with_syntax_repair(
+            tree,
+            provider.Patch(
+                explanation="Attempt change", files={"tests/test_even.py": "assert True"}
+            ),
+            "repair",
+        )
+
+
+def test_cancellation_before_model_repair(workflow, monkeypatch):
+    monkeypatch.setattr(workflow, "cancelled", lambda: True)
+    with pytest.raises(Cancelled):
+        workflow.apply_with_syntax_repair(
+            {}, provider.Patch(explanation="Candidate", files={"main.py": "def bad(:"}), "code"
+        )
+
+
+@pytest.mark.parametrize(
+    "mode,expected",
+    [
+        ("malformed", "invalid JSON"),
+        ("truncated", "truncated"),
+        ("timeout", "timed out"),
+    ],
+)
+def test_provider_failure_classification(monkeypatch, mode, expected):
+    monkeypatch.setattr(settings, "allow_local_model", True)
+    monkeypatch.setattr(settings, "model_retries", 0)
+
+    def post(url, **kwargs):
+        if mode == "timeout":
+            raise httpx.ReadTimeout("timeout")
+        body = {
+            "choices": [
+                {
+                    "finish_reason": "length" if mode == "truncated" else "stop",
+                    "message": {"content": "not json"},
+                }
+            ],
+            "usage": {"total_tokens": 10},
+        }
+        return httpx.Response(200, request=httpx.Request("POST", url), json=body)
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(ValueError, match=expected):
+        provider.complete(
+            provider.SourceFile,
+            "coding",
+            {},
+            SimpleNamespace(tokens=0),
+            SimpleNamespace(commit=lambda: None),
+        )
+
+
+def test_newline_and_indentation_roundtrip(monkeypatch):
+    source = 'def text():\n    return """first\nsecond"""\n'
+    monkeypatch.setattr(settings, "allow_local_model", True)
+
+    def post(url, **kwargs):
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps({"source": source})},
+                    }
+                ],
+                "usage": {"total_tokens": 20},
+            },
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    value = provider.complete(
+        provider.SourceFile,
+        "coding",
+        {},
+        SimpleNamespace(tokens=0),
+        SimpleNamespace(commit=lambda: None),
+    )
+    assert value.source == source
+
+
+def test_runtime_failure_does_not_mark_passing_tests_failed(workflow, monkeypatch):
+    outputs = iter(
+        [
+            {"output": "IndexError: list index out of range", "exit_code": 1, "elapsed_ms": 1},
+            {"output": "5 passed in 0.01s", "exit_code": 0, "elapsed_ms": 1},
+        ]
+    )
+    monkeypatch.setattr(runner, "execute", lambda *a, **k: next(outputs))
+    monkeypatch.setattr(
+        runner,
+        "parse_tests",
+        lambda text: {"passed": 5, "failed": 0, "coverage": None, "cases": []},
+    )
+    workflow.step("Execution")
+    workflow.step("Testing")
+    tasks = {task.role: task.status for task in workflow.db.query(m.AgentTask).all()}
+    assert tasks["Execution"] == "failed"
+    assert tasks["Testing"] == "completed"
+    assert workflow.failed
+
+
+def test_runtime_repair_preserves_acceptance_tests(workflow, monkeypatch):
+    original = {
+        "main.py": "def add(a, b):\n    return a - b\n",
+        "tests/test_add.py": "from main import add\ndef test_add():\n    assert add(2, 3) == 5\n",
+    }
+    workflow.persist(original, "Seed failing implementation")
+    workflow.trace = "AssertionError: -1 != 5"
+    workflow.failed = True
+    monkeypatch.setattr(
+        workflow,
+        "model",
+        lambda *a, **k: provider.Patch(
+            explanation="Correct addition", files={"main.py": "def add(a, b):\n    return a + b\n"}
+        ),
+    )
+    workflow.debug()
+    assert workflow.tree["tests/test_add.py"] == original["tests/test_add.py"]
+    assert workflow.run.attempts == 1
+    assert not workflow.failed
+
+
+def test_transient_provider_retry_is_bounded(monkeypatch):
+    monkeypatch.setattr(settings, "allow_local_model", True)
+    monkeypatch.setattr(settings, "model_retries", 1)
+    monkeypatch.setattr(provider.time, "sleep", lambda _: None)
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append(url)
+        return httpx.Response(503, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(ValueError, match="HTTP 503"):
+        provider.complete(
+            provider.SourceFile,
+            "coding",
+            {},
+            SimpleNamespace(tokens=0),
+            SimpleNamespace(commit=lambda: None),
+        )
+    assert len(calls) == 2
+
+
+def test_full_generation_with_mocked_model_and_real_sandbox(workflow, monkeypatch):
+    import os
+
+    if os.getenv("NF_REAL_RUNNER") != "1":
+        pytest.skip("Set NF_REAL_RUNNER=1 with the trusted Docker image.")
+    monkeypatch.setattr(settings, "runner_enabled", True)
+    monkeypatch.setattr(settings, "run_timeout", 45)
+    implementation = "def is_even(n):\n    return n % 2 == 0\n\nif __name__ == '__main__':\n    print(is_even(4), is_even(7))\n"
+    tests = "from main import is_even\ndef test_even():\n    assert is_even(4) is True\ndef test_odd():\n    assert is_even(7) is False\ndef test_zero_negative():\n    assert is_even(0) and is_even(-2) and not is_even(-3)\n"
+
+    def model(role, schema, **context):
+        if schema is provider.Design:
+            return provider.Design(
+                requirements=["Check even numbers"],
+                constraints=[],
+                missing=[],
+                acceptance=["4 true", "7 false"],
+                tasks=["Implement", "Test"],
+                architecture="Python function",
+            )
+        if schema is provider.FilePlan:
+            return provider.FilePlan(
+                files=[
+                    provider.PlannedFile(path="main.py", purpose="Even check"),
+                    provider.PlannedFile(path="tests/test_even.py", purpose="Acceptance tests"),
+                ]
+            )
+        return provider.SourceFile(
+            source=tests if context["filename"].startswith("tests/") else implementation
+        )
+
+    monkeypatch.setattr(workflow, "model", model)
+    status, _ = workflow.orchestrate()
+    assert status == "completed"
+    assert "README.md" in workflow.tree
+    logs = workflow.db.query(m.ExecutionLog).all()
+    assert any("True False" in log.output and log.exit_code == 0 for log in logs)
+    result = workflow.db.query(m.TestResult).one()
+    assert result.passed == 3 and result.failed == 0
+    assert files.unpack(files.archive(workflow.tree))[0] == workflow.tree
+
+
+def test_empty_dependency_file_is_allowed_but_empty_python_is_rejected():
+    source = provider.SourceFile(source="")
+    patch = provider.Patch(
+        explanation="No dependencies required", files={"requirements.txt": source.source}
+    )
+    assert provider.apply({}, patch, "code") == {"requirements.txt": ""}
+    with pytest.raises(provider.SourceValidationError, match="Empty Python"):
+        provider.apply(
+            {},
+            provider.Patch(explanation="Invalid empty code", files={"main.py": source.source}),
+            "code",
+        )
