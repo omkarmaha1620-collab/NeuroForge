@@ -268,7 +268,8 @@ def test_full_generation_with_mocked_model_and_real_sandbox(workflow, monkeypatc
                 ]
             )
         return provider.SourceFile(
-            source=tests if context["filename"].startswith("tests/") else implementation
+            source="main.py\n\n"
+            + (tests if context["filename"].startswith("tests/") else implementation)
         )
 
     monkeypatch.setattr(workflow, "model", model)
@@ -293,4 +294,49 @@ def test_empty_dependency_file_is_allowed_but_empty_python_is_rejected():
             {},
             provider.Patch(explanation="Invalid empty code", files={"main.py": source.source}),
             "code",
+        )
+
+
+@pytest.mark.parametrize(
+    "wrapper",
+    [
+        "main.py\n\n{code}",
+        "tests/test_main.py\n{code}",
+        "File: main.py\n```python\n{code}```\n",
+        "```python\nmain.py\n{code}```\n",
+    ],
+)
+def test_generated_filename_headers_are_removed_before_acceptance(wrapper):
+    code = "from main import is_even\ndef test_even():\n    assert is_even(4)\n"
+    result = provider.apply(
+        {},
+        provider.Patch(
+            explanation="Generated tests", files={"tests/test_main.py": wrapper.format(code=code)}
+        ),
+        "tests",
+    )
+    assert result["tests/test_main.py"] == code
+
+
+def test_source_unwrapping_preserves_real_source_and_protected_tests():
+    source = '"""main.py\n```python\n"""\nmain = object()\nmain.py\n'
+    assert provider.unwrap_python_source(source) == source
+    assert provider.unwrap_python_source("import main\nmain.py\n") == "import main\nmain.py\n"
+    original = {"tests/test_main.py": "main.py\nassert True\n"}
+    with pytest.raises(ValueError, match="acceptance tests"):
+        provider.apply(
+            original,
+            provider.Patch(
+                explanation="Remove a label", files={"tests/test_main.py": "assert True\n"}
+            ),
+            "repair",
+        )
+
+
+def test_wrapped_unchanged_repair_is_not_a_new_revision():
+    with pytest.raises(ValueError, match="No validated changes"):
+        provider.apply(
+            {"main.py": "print(1)\n"},
+            provider.Patch(explanation="Repeated source", files={"main.py": "main.py\nprint(1)\n"}),
+            "repair",
         )

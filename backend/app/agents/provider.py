@@ -1,5 +1,6 @@
 import ast
 import json
+import re
 import time
 
 import httpx
@@ -61,6 +62,36 @@ class Design(BaseModel):
     architecture: str
 
 
+def unwrap_python_source(source):
+    """Remove model presentation wrappers, never edit implementation statements.
+
+    A bare filename at the start is legal Python (an attribute expression), so
+    ast.parse alone cannot catch it. Only normalize the leading presentation
+    area, before any code, comments or docstrings. Interior text stays intact.
+    """
+    lines = source.splitlines(keepends=True)
+    removed = False
+    while lines:
+        first = lines[0].strip()
+        if not first:
+            lines.pop(0)
+            continue
+        if re.fullmatch(r"(?:File:\s*)?`?(?:[\w-]+[/\\])*[\w-]+\.py`?:?", first):
+            lines.pop(0)
+            removed = True
+            continue
+        if first in {"```python", "```py", "```"}:
+            last = len(lines) - 1
+            while last > 0 and not lines[last].strip():
+                last -= 1
+            if last > 0 and lines[last].strip() == "```":
+                lines = lines[1:last]
+                removed = True
+                continue
+        break
+    return "".join(lines) if removed else source
+
+
 def apply(original, patch, role):
     validate(original | patch.files)
     changed = {}
@@ -72,6 +103,9 @@ def apply(original, patch, role):
         if role == "tests" and not (path.startswith("tests/test_") and path.endswith(".py")):
             raise ValueError("Testing agent may only add tests.")
         if path.endswith(".py"):
+            src = unwrap_python_source(src)
+            if original.get(path) == src:
+                continue
             try:
                 tree = ast.parse(src)
                 if not tree.body and not path.endswith("__init__.py"):
@@ -180,7 +214,9 @@ def complete(schema, role, context, run, db):
         "Only generate Python 3.12, pytest, FastAPI, Flask, SQLite, HTML, CSS, Markdown or requirements.txt. "
         "Run the requested example when launched as python main.py with no arguments or stdin. Make CLI arguments optional. Do not start servers or call the network. "
         "Provide whole files for changes. Never weaken tests, skip tests or change existing tests. "
-        "Tests must be in tests/test_*.py. No tools, secrets or publishing."
+        "Tests must be in tests/test_*.py. Source fields contain executable source only: "
+        "never include filenames, Markdown fences or prose as source lines. "
+        "Test modules import the implementation; never copy it into tests. No tools, secrets or publishing."
     )
     payload = json.dumps(context, ensure_ascii=False)
     # Reserve a conservative prompt allowance and cap every completion.

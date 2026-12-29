@@ -116,7 +116,7 @@ invalid Python candidate diffs in Debugging history. File-by-file generation add
 requests while reducing individual response size. Protected test correction still
 requires an explicit user-managed import workflow.
 
-The current review passed 52 backend checks (including the Docker integration), two
+The current review passed 58 backend checks (including the Docker integration), two
 frontend unit tests, the production build, Ruff and Bandit at medium severity.
 All four Chromium scenarios passed against a separate test database: editing/export,
 guest registration, mobile navigation, generated demo execution/tests, and interactive input.
@@ -138,3 +138,22 @@ for 4 and 7, boundary tests and README. Require completed generation, True/False
 output, actual tests and a usable exported ZIP before advancing to Prime, Calculator,
 SQLite Expense Tracker and Flask Task Management. Inspect repair history. Failed
 or interrupted workflows are not verified deliveries.
+
+## Filename-label regression
+
+A subsequent live-model screenshot exposed a distinct failure: the model placed
+`main.py` on the first line of both the implementation and test source. That line
+is syntactically valid Python, but evaluates an undefined name during execution
+and pytest collection. Syntax parsing alone cannot catch this presentation error.
+
+Generated Python now has leading filename labels and complete Markdown fence
+wrappers removed before validation and persistence. Normalization only touches the
+leading presentation area; code, docstrings and interior lines remain unchanged.
+Existing protected tests cannot be modified by this normalization. Prompts explicitly
+require raw source and test imports. Regression checks cover wrappers, preservation,
+protected tests and unchanged repairs. The real Docker generation regression now
+injects the exact erroneous header into both generated files.
+
+Previously saved projects are not rewritten. Import a corrected ZIP as a new
+project, or generate a new project after updating. This fix addresses presentation
+wrappers; arbitrary model logic or import errors can still require bounded repair.

@@ -8,7 +8,7 @@ The Run preview supports a dedicated attendance form, Python standard input befo
 
 ## Verified locally
 
-- 52 backend tests passed, including the opt-in real-Docker generation regression. Ruff and Bandit at medium severity passed. Coverage was not remeasured in this review.
+- 58 backend tests passed, including the opt-in real-Docker generation regression. Ruff and Bandit at medium severity passed. Coverage was not remeasured in this review.
 - The frontend production build, 2 unit tests and 4 Chromium scenarios passed.
 - SQLite and PostgreSQL migrations passed. PostgreSQL also served a guest project.
 - Docker isolation checks and all three [benchmark scenarios](docs/evaluation.md) passed.
