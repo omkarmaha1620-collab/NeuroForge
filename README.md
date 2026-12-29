@@ -84,3 +84,19 @@ Timeouts, output limits and temperature are configurable for slow local inferenc
 
 See [the reliability review](docs/reliability.md) for Windows setup, tested behavior,
 known limits and the progressive live-model verification procedure.
+
+### Verify your local model automatically
+
+Keep Ollama and Docker Desktop running. From the repository root in PowerShell:
+
+```powershell
+.\scripts\verify-model.ps1 -All
+```
+
+This uses the configured model and a separate temporary database. It checks Even Odd,
+Prime, Calculator, SQLite Expenses and Flask Tasks in order, stopping at the first
+failure. Each must finish the workflow, pass independent Docker acceptance checks
+and export a valid ZIP. Reports and passed-project ZIPs are saved under `verification/`.
+Your existing projects and `.env` are unchanged. Omit `-All` to check only Even Odd.
+CPU inference may take many minutes; progress identifies each model request.
+This command uses a remote provider's API credits if your `.env` selects one.

@@ -157,3 +157,18 @@ injects the exact erroneous header into both generated files.
 Previously saved projects are not rewritten. Import a corrected ZIP as a new
 project, or generate a new project after updating. This fix addresses presentation
 wrappers; arbitrary model logic or import errors can still require bounded repair.
+
+## Automated live-model acceptance
+
+Run `scripts/verify-model.ps1 -All` on Windows with Ollama and Docker running.
+The script reads the root .env, creates a temporary database, probes the real model,
+and generates the five progressive projects. It never substitutes demo templates
+or mocked replies. Independent acceptance tests are withheld from model context and
+run in the Docker sandbox. Each project must pass before the next begins. Only
+successful projects receive exported ZIPs. The JSON report includes stages, execution
+output, acceptance results, duration and token usage. Outputs stay in gitignored
+`verification/`; inspect them before sharing. No GitHub publishing occurs.
+
+Four deterministic verifier tests check failure gating and ZIP delivery. These tests
+are not evidence of live-model success. Live evaluation remains pending on the
+Windows machine; the cloud runner has no local inference model available.
