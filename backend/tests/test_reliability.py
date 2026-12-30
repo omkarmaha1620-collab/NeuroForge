@@ -406,3 +406,49 @@ def test_prime_assertion_recovery(workflow, monkeypatch):
 def test_bad_assertions_rejected(line):
     with pytest.raises(ValueError):
         provider.FunctionChecks(assertions=[line]).module("def f(n): return n")
+
+
+def test_compact_repair_preserves_failure_and_source(monkeypatch):
+    monkeypatch.setattr(settings, "allow_local_model", True)
+    monkeypatch.setattr(settings, "model_context_tokens", 4096)
+    monkeypatch.setattr(settings, "token_limit", 40000)
+
+    def post(url, **kwargs):
+        request = kwargs["json"]
+        contents = request["messages"][1]["content"]
+        assert contents.count("def is_prime") == 1
+        assert "launch failure" in contents and "assertion failed" in contents
+        assert request["max_tokens"] >= 256
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": '{"source":"ok"}'}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    main = "def is_prime(n): return True"
+    context = {
+        "source": {"main.py": main, "README.md": "x" * 2400},
+        "entrypoint": main,
+        "traceback": "launch failure" + "x" * 2900 + "assertion failed",
+    }
+    provider.complete(
+        provider.SourceFile,
+        "repair",
+        context,
+        SimpleNamespace(tokens=5000),
+        SimpleNamespace(commit=lambda: None),
+    )
+    assert len(context["source"]) == 2
+    with pytest.raises(ValueError, match="TOKEN_LIMIT"):
+        provider.complete(
+            provider.SourceFile, "repair", context, SimpleNamespace(tokens=39999), None
+        )
+    with pytest.raises(ValueError, match="MODEL_CONTEXT_TOKENS"):
+        provider.complete(
+            provider.SourceFile,
+            "repair",
+            {"entrypoint": "x" * 5000},
+            SimpleNamespace(tokens=0),
+            None,
+        )

@@ -495,7 +495,9 @@ class Workflow:
                 self.model(
                     "repair",
                     provider.Patch,
-                    traceback=self.trace[:1500] + "\n" + self.trace[-1500:],
+                    traceback=self.trace
+                    if len(self.trace) <= 3000
+                    else self.trace[:1500] + "\n" + self.trace[-1500:],
                     verification=self.report,
                     entrypoint=self.tree.get("main.py", "")[:6000],
                     launch="python main.py (no arguments); use the example from the project brief",

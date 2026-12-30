@@ -302,17 +302,38 @@ def complete(schema, role, context, run, db):
         "never include filenames, Markdown fences or prose as source lines. "
         "Test modules import the implementation; never copy it into tests. No tools, secrets or publishing."
     )
-    payload = json.dumps(context, ensure_ascii=False)
-    # Reserve a conservative prompt allowance and cap every completion.
-    reserve = (len(system.encode()) + len(payload.encode())) + 128
-    available = min(
-        settings.token_limit - run.tokens - reserve,
-        settings.model_output_tokens,
-        settings.model_context_tokens - reserve,
-    )
-    if available < 300:
+    remaining = settings.token_limit - run.tokens
+    ceiling = min(remaining, settings.model_context_tokens)
+    context = dict(context)
+    if role == "repair":
+        context["source"] = dict(context.get("source", {}))
+        if context.get("entrypoint"):
+            context["source"].pop("main.py", None)
+        if context.get("goal") == context.get("project_brief"):
+            context.pop("project_brief", None)
+    # Keep complete entrypoint and requirements. Drop optional search hits first.
+    while True:
+        payload = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+        reserve = len(system.encode()) + len(payload.encode()) + 128
+        available = min(ceiling - reserve, settings.model_output_tokens)
+        if role != "repair" or available >= min(1024, settings.model_output_tokens):
+            break
+        if context["source"]:
+            context["source"].popitem()
+            continue
+        trace = context.get("traceback", "")
+        if len(trace) <= 640:
+            break
+        size = max(300, len(trace) // 4)
+        context["traceback"] = trace[:size] + "\n...\n" + trace[-size:]
+    if available < 256:
+        limit = (
+            "TOKEN_LIMIT (workflow remaining)"
+            if remaining < settings.model_context_tokens
+            else "MODEL_CONTEXT_TOKENS (per request)"
+        )
         raise ValueError(
-            "Workflow token budget exhausted. Narrow the request or increase TOKEN_LIMIT."
+            f"{role} exceeds {limit}: {ceiling} available, estimated prompt reserve {reserve} plus at least 256 output tokens."
         )
     headers = {"Authorization": "Bearer " + settings.model_key} if settings.model_key else {}
     response_format = {"type": "json_object"}
