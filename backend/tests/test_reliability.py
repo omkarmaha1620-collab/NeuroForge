@@ -503,3 +503,33 @@ def test_exception_contract_and_wrong_implementations(monkeypatch):
             )
             assert result["exit_code"] == expected, result
             assert runner.parse_tests(result["output"])["passed"] == (4 if expected == 0 else 1)
+
+
+def test_bad_assertions_switch_to_literal_examples(workflow, monkeypatch):
+    import os
+
+    def model(role, schema, **context):
+        if schema is provider.FunctionChecks:
+            return schema(assertions=["assert main.divide(8,2) == 4"])
+        assert schema is provider.ExampleCases
+        return schema(
+            cases=[
+                {"function": "divide", "arguments": ["8", "2"], "expected": "4"},
+                {"function": "divide", "arguments": ["1", "0"], "expected": "ValueError"},
+            ]
+        )
+
+    monkeypatch.setattr(workflow, "model", model)
+    tree = workflow.apply_with_syntax_repair(
+        {"main.py": "def divide(a,b):\n    if b == 0: raise ValueError()\n    return a/b\n"},
+        provider.Patch(
+            explanation="New tests", files={"tests/test_main.py": "print('missing tests')"}
+        ),
+        "tests",
+    )
+    assert "pytest.raises(ValueError)" in tree["tests/test_main.py"]
+    if os.getenv("NF_REAL_RUNNER") == "1":
+        monkeypatch.setattr(settings, "runner_enabled", True)
+        monkeypatch.setattr(settings, "run_timeout", 60)
+        result = runner.execute(tree, "test")
+        assert result["exit_code"] == 0 and runner.parse_tests(result["output"])["passed"] == 2

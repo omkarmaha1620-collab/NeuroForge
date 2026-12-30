@@ -76,6 +76,41 @@ class ExceptionCheck(BaseModel):
     exception: str
 
 
+class ExampleCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    function: str = Field(description="Bare function name from main, without parentheses")
+    arguments: list[str] = Field(
+        max_length=12, description="One Python literal per positional argument"
+    )
+    expected: str = Field(description="Expected Python literal or specific exception class name")
+
+
+class ExampleCases(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cases: list[ExampleCase] = Field(min_length=1, max_length=32)
+
+    def module(self, implementation, requirements):
+        assertions = []
+        raises = []
+        for case in self.cases:
+            if not case.function.isidentifier():
+                raise ValueError("Use a bare function name.")
+            try:
+                args = [repr(ast.literal_eval(arg)) for arg in case.arguments]
+                call = f"{case.function}({', '.join(args)})"
+                if case.expected.endswith("Error"):
+                    raises.append(ExceptionCheck(call=call, exception=case.expected))
+                else:
+                    assertions.append(f"{call} == {ast.literal_eval(case.expected)!r}")
+            except (SyntaxError, ValueError, RecursionError) as exc:
+                raise ValueError("Use literal arguments and expected values.") from exc
+        if not assertions:
+            raise ValueError("Include a normal return-value case.")
+        return FunctionChecks(assertions=assertions, raises=raises).module(
+            implementation, requirements
+        )
+
+
 class FunctionChecks(BaseModel):
     model_config = ConfigDict(extra="forbid")
     assertions: list[str] = Field(

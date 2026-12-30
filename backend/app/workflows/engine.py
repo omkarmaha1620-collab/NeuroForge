@@ -265,11 +265,16 @@ class Workflow:
                         and "No discoverable tests" in str(exc)
                         and exc.path not in original
                     ):
+                        examples = attempt > 0
                         checks = self.model(
-                            "generate function assertions",
-                            provider.FunctionChecks,
+                            "generate input and expected output pairs"
+                            if examples
+                            else "generate function assertions",
+                            provider.ExampleCases if examples else provider.FunctionChecks,
                             implementation=original["main.py"][:3000],
-                            instructions="Provide ordinary assertions for successful calls. Put expected exceptions in raises as call and exception pairs. Cover the requested inputs, including boundaries. Do not write a module.",
+                            instructions="Give function names, literal inputs and expected values from the requirements. Use an exception name for errors. Include each requested operation. No Python statements."
+                            if examples
+                            else "Provide ordinary assertions for successful calls. Put expected exceptions in raises as call and exception pairs. Cover the requested inputs, including boundaries. Do not write a module.",
                             previous_attempts=attempts,
                         )
                         try:
@@ -278,8 +283,12 @@ class Workflow:
                             task.status = "failed"
                             task.detail = str(error)
                             attempts.append(
-                                {"error": str(error), "checks": str(checks.assertions)[:500]}
+                                {"error": str(error), "checks": checks.model_dump_json()[:500]}
                             )
+                            if attempt + 1 == settings.syntax_repairs:
+                                raise ValueError(
+                                    f"Test generation failed in {exc.path}: {error}"
+                                ) from exc
                             continue
                     elif (
                         exc.error_type == "SyntaxError"
