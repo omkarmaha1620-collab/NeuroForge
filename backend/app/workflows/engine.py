@@ -172,6 +172,10 @@ class Workflow:
 
     def model(self, role, schema, **kwargs):
         context = {"goal": self.run.prompt, "framework": self.project.kind, **kwargs}
+        if self.project.kind == "script":
+            context["project_contract"] = (
+                "Plain Python script: ordinary functions and printed examples. No FastAPI, Flask, HTTP endpoints or server. Tests must contain pytest-discoverable test_* functions."
+            )
         if self.tree:
             paths = intelligence.search(
                 self.db, self.project.id, self.run.prompt + " " + self.trace[-500:]
@@ -241,7 +245,7 @@ class Workflow:
         for attempt in range(settings.syntax_repairs + 1):
             self.check()
             try:
-                return provider.apply(original, patch, role)
+                return provider.apply(original, patch, role, kind=self.project.kind)
             except provider.SourceValidationError as exc:
                 if not self.remote or attempt == settings.syntax_repairs:
                     raise ValueError(f"Syntax repair limit reached: {exc}") from exc
@@ -271,7 +275,7 @@ class Workflow:
                         files=patch.files | {exc.path: corrected.source},
                     )
                     try:
-                        provider.apply(original, candidate, role)
+                        provider.apply(original, candidate, role, kind=self.project.kind)
                         task.status = "completed"
                         task.detail = "Syntax validation passed."
                     except provider.SourceValidationError as next_error:
@@ -462,7 +466,7 @@ class Workflow:
                 self.model(
                     "repair",
                     provider.Patch,
-                    traceback=self.trace[-3000:],
+                    traceback=self.trace[:1500] + "\n" + self.trace[-1500:],
                     verification=self.report,
                     entrypoint=self.tree.get("main.py", "")[:6000],
                     launch="python main.py (no arguments); use the example from the project brief",

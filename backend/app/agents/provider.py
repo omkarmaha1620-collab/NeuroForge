@@ -92,7 +92,7 @@ def unwrap_python_source(source):
     return "".join(lines) if removed else source
 
 
-def apply(original, patch, role):
+def apply(original, patch, role, *, kind=None):
     validate(original | patch.files)
     changed = {}
     for path, src in patch.files.items():
@@ -108,6 +108,49 @@ def apply(original, patch, role):
                 continue
             try:
                 tree = ast.parse(src)
+                if kind == "script":
+                    for node in ast.walk(tree):
+                        modules = (
+                            [a.name for a in node.names]
+                            if isinstance(node, ast.Import)
+                            else [node.module or ""]
+                            if isinstance(node, ast.ImportFrom)
+                            else []
+                        )
+                        if any(
+                            name.split(".")[0] in {"fastapi", "flask", "uvicorn", "gunicorn"}
+                            for name in modules
+                        ):
+                            raise ValueError(
+                                "Python script project must use ordinary functions, not a web framework or server. Preserve the requested function API and print the examples."
+                            )
+                if path.startswith("tests/test_") and path.endswith(".py"):
+                    collected = any(
+                        isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
+                        for n in tree.body
+                    )
+                    collected |= any(
+                        isinstance(n, ast.ClassDef)
+                        and (
+                            n.name.startswith("Test")
+                            or any(
+                                isinstance(b, ast.Attribute)
+                                and b.attr == "TestCase"
+                                or isinstance(b, ast.Name)
+                                and b.id == "TestCase"
+                                for b in n.bases
+                            )
+                        )
+                        and any(
+                            isinstance(f, ast.FunctionDef) and f.name.startswith("test")
+                            for f in n.body
+                        )
+                        for n in tree.body
+                    )
+                    if not collected:
+                        raise ValueError(
+                            "No discoverable tests. Define top-level def test_* functions with assertions, or Test* classes with test_* methods. Do not place tests only inside a main guard."
+                        )
                 if not tree.body and not path.endswith("__init__.py"):
                     raise ValueError("Empty Python implementation.")
                 for node in ast.walk(tree):

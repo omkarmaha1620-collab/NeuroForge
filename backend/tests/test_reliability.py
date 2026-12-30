@@ -340,3 +340,33 @@ def test_wrapped_unchanged_repair_is_not_a_new_revision():
             provider.Patch(explanation="Repeated source", files={"main.py": "main.py\nprint(1)\n"}),
             "repair",
         )
+
+
+@pytest.mark.parametrize(
+    "source",
+    ['import uvicorn\nuvicorn.run("main:app")\n', "from fastapi import FastAPI\napp = FastAPI()\n"],
+)
+def test_script_rejects_web_framework_before_saving(source):
+    with pytest.raises(provider.SourceValidationError, match="ordinary functions"):
+        provider.apply(
+            {},
+            provider.Patch(explanation="Wrong framework", files={"main.py": source}),
+            "code",
+            kind="script",
+        )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def check_even():\n    assert True\n",
+        'if __name__ == "__main__":\n    def test_even():\n        assert True\n',
+    ],
+)
+def test_new_tests_require_discoverable_functions(source):
+    with pytest.raises(provider.SourceValidationError, match="No discoverable tests"):
+        provider.apply(
+            {},
+            provider.Patch(explanation="Uncollectable tests", files={"tests/test_main.py": source}),
+            "tests",
+        )

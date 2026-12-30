@@ -97,7 +97,13 @@ def verify_case(db, user, case, output, workflow_type):
         result["tokens"] = run.tokens
         result["runtime_repairs"] = run.attempts
         result["stages"] = [
-            {"role": t.role, "status": t.status, "detail": t.detail}
+            {
+                "role": t.role,
+                "status": "failed"
+                if result["status"] == "failed" and t.status == "running"
+                else t.status,
+                "detail": t.detail,
+            }
             for t in db.query(m.AgentTask).filter_by(run_id=run.id).all()
         ]
         result["execution_logs"] = [

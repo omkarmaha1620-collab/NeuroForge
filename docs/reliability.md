@@ -181,3 +181,14 @@ agents.role before any inference request. Failed transactions are rolled back
 before report queries, preserving the original error. Fresh-database and failed-flush
 regression tests pass with SQLite foreign-key enforcement enabled. Existing user
 databases require no changes or deletion.
+
+### Script contract and test discovery
+
+The supplied live report showed a plain script turned into a FastAPI server and
+pytest collecting zero tests. Script candidates now reject imports of common web
+frameworks before persistence and enter candidate repair. New test modules must
+contain statically discoverable test functions or test classes before acceptance.
+These checks do not replace real pytest execution. Repair context retains both the
+beginning and end of execution/test diagnostics. Failed verifier reports no longer
+leave the active debugging stage marked running. Existing protected tests remain
+unchanged; already-saved invalid test modules require explicit user correction/import.
