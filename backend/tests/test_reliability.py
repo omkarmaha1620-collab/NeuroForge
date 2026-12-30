@@ -64,6 +64,8 @@ def test_exhausted_syntax_budget(workflow, monkeypatch):
 
     def model(*args, **kwargs):
         calls.append(kwargs)
+        if args[1] is provider.LineRepair:
+            return provider.LineRepair(replacement="def broken(:")
         return provider.SourceFile(source="def broken(:")
 
     monkeypatch.setattr(workflow, "model", model)
@@ -452,3 +454,20 @@ def test_compact_repair_preserves_failure_and_source(monkeypatch):
             SimpleNamespace(tokens=0),
             None,
         )
+
+
+def test_incomplete_conditional_repaired_in_place(workflow, monkeypatch):
+    source = "\n" * 27 + "def label(n):\n    return 'yes' if n\n\nprint(label(1))\n"
+
+    def model(role, schema, **context):
+        assert schema is provider.LineRepair
+        assert context["failing_statement"].strip() == "return 'yes' if n"
+        return schema(replacement="if n:\n    return 'yes'\nreturn 'no'")
+
+    monkeypatch.setattr(workflow, "model", model)
+    tree = workflow.apply_with_syntax_repair(
+        {}, provider.Patch(explanation="Generate label", files={"main.py": source}), "code"
+    )
+    assert tree["main.py"] == source.replace(
+        "return 'yes' if n", "if n:\n        return 'yes'\n    return 'no'"
+    )

@@ -97,7 +97,13 @@ def verify_case(db, user, case, output, workflow_type):
                 result["rejected_candidate"] = {
                     "path": cause.path,
                     "source": cause.source,
+                    "line": getattr(cause, "line", None),
                 }
+                line = getattr(cause, "line", None)
+                if line:
+                    for number, content in enumerate(cause.source.splitlines(), 1):
+                        if abs(number - line) <= 2:
+                            print(f"{number:4} | {content[:240]!a}", flush=True)
                 break
             cause = cause.__cause__
         db.rollback()

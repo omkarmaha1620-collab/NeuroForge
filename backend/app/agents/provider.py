@@ -32,6 +32,23 @@ class SourceFile(BaseModel):
     )
 
 
+class LineRepair(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replacement: str = Field(
+        min_length=1,
+        description="Only the corrected statement or block, without the initial indentation. Indent nested lines relative to the first line.",
+    )
+
+    def apply_to(self, source, line):
+        import textwrap
+
+        lines = source.splitlines(keepends=True)
+        old = lines[line - 1]
+        indent = old[: len(old) - len(old.lstrip(" \t"))]
+        lines[line - 1] = textwrap.indent(textwrap.dedent(self.replacement).strip(), indent) + "\n"
+        return SourceFile(source="".join(lines))
+
+
 class PlannedFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
     path: str
