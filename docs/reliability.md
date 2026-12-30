@@ -172,3 +172,12 @@ output, acceptance results, duration and token usage. Outputs stay in gitignored
 Four deterministic verifier tests check failure gating and ZIP delivery. These tests
 are not evidence of live-model success. Live evaluation remains pending on the
 Windows machine; the cloud runner has no local inference model available.
+
+### Fresh verifier database fix
+
+The verifier now seeds the agent registry after creating its temporary schema.
+Without this startup step, the Requirements task violated the foreign key to
+agents.role before any inference request. Failed transactions are rolled back
+before report queries, preserving the original error. Fresh-database and failed-flush
+regression tests pass with SQLite foreign-key enforcement enabled. Existing user
+databases require no changes or deletion.

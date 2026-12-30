@@ -91,6 +91,7 @@ def verify_case(db, user, case, output, workflow_type):
         result["status"] = "passed"
     except Exception as exc:  # noqa: BLE001 - CLI boundary must save a failure report
         result["error"] = str(exc)
+        db.rollback()
     finally:
         result["elapsed_seconds"] = round(time.monotonic() - started, 1)
         result["tokens"] = run.tokens
@@ -128,7 +129,7 @@ def main():
         from app.agents import provider
         from app.config import settings
         from app.services import runner
-        from app.workflows.engine import Workflow
+        from app.workflows.engine import Workflow, initialize
 
         class ProgressWorkflow(Workflow):
             def step(self, role):
@@ -147,6 +148,7 @@ def main():
                 raise ValueError("Docker runner preflight failed")
             report["connection"] = provider.probe()
             m.Base.metadata.create_all(m.engine)
+            initialize()
             with m.Session() as db:
                 user = m.User(email="verification@example.invalid", guest=False)
                 db.add(user)

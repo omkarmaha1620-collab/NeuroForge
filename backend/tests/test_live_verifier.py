@@ -62,3 +62,54 @@ def test_verifier_requires_workflow_and_independent_acceptance(
         assert "tests/test_generated.py" not in executed[0]
         assert "tests/test_independent.py" in executed[0]
         assert "tests/test_independent.py" not in tree
+
+
+def test_fresh_verifier_database_initializes_agents_and_preserves_failure(monkeypatch, tmp_path):
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.orm import sessionmaker
+
+    from app.workflows.engine import Workflow, initialize
+
+    engine = create_engine("sqlite:///" + str(tmp_path / "fresh.db"))
+
+    @event.listens_for(engine, "connect")
+    def foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
+
+    monkeypatch.setattr(m, "Session", sessionmaker(engine, expire_on_commit=False))
+    m.Base.metadata.create_all(engine)
+    initialize()
+
+    class FirstStep(Workflow):
+        def requirements(self):
+            raise ValueError("Expected model failure after task creation")
+
+    with m.Session() as db:
+        user = m.User(email="fresh@example.invalid", guest=False)
+        db.add(user)
+        db.flush()
+        result = verifier.verify_case(db, user, verifier.CASES[0], tmp_path, FirstStep)
+        assert result["error"] == "Expected model failure after task creation"
+        assert result["stages"][0]["role"] == "Requirements"
+        assert db.query(m.Agent).filter_by(role="Requirements").count() == 1
+    engine.dispose()
+
+
+def test_failed_flush_is_rolled_back_before_report(client, tmp_path):
+    class BadTask:
+        def __init__(self, db, run):
+            self.db, self.run = db, run
+
+        def orchestrate(self):
+            self.db.add(m.AgentTask(role="Missing agent", run_id=self.run.id, status="running"))
+            self.db.flush()
+
+    with m.Session() as db:
+        user = m.User(email="flush@example.invalid", guest=False)
+        db.add(user)
+        db.flush()
+        result = verifier.verify_case(db, user, verifier.CASES[0], tmp_path, BadTask)
+        assert "FOREIGN KEY constraint failed" in result["error"]
+        assert "rolled back due to a previous exception" not in result["error"]
+        assert result["status"] == "failed"
+        assert db.is_active
