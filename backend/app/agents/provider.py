@@ -47,7 +47,8 @@ class TestModule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source: str = Field(
         min_length=1,
-        description="Complete Python source for tests/test_generated.py. Import the project "
+        description="Complete Python test module for the requested filename. Define top-level "
+        "def test_* functions containing assert statements. No main guard. Import the project "
         "functions under test and define pytest test functions with concrete assertions.",
     )
 

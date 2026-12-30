@@ -261,7 +261,10 @@ class Workflow:
                 try:
                     corrected = self.model(
                         "syntax repair",
-                        provider.SourceFile,
+                        provider.TestModule if files.test_path(exc.path) else provider.SourceFile,
+                        implementation={
+                            p: s for p, s in original.items() if p in {"main.py", "app.py"}
+                        },
                         filename=exc.path,
                         invalid_source=exc.source,
                         error=str(exc),
@@ -313,7 +316,7 @@ class Workflow:
                 if len(planned) != len(plan.files):
                     raise ValueError("File plan contains duplicate paths.")
                 updated = {}
-                for entry in plan.files:
+                for entry in sorted(plan.files, key=lambda item: files.test_path(item.path)):
                     self.check()
                     task = self.db.scalar(
                         select(m.AgentTask).filter_by(
@@ -324,8 +327,9 @@ class Workflow:
                         task.detail = f"Generating and validating {entry.path}"
                         self.db.commit()
                     module = self.model(
-                        "coding one file",
-                        provider.SourceFile,
+                        "testing" if files.test_path(entry.path) else "coding one file",
+                        provider.TestModule if files.test_path(entry.path) else provider.SourceFile,
+                        acceptance=self.design.acceptance,
                         filename=entry.path,
                         responsibility=entry.purpose,
                         file_plan=plan.model_dump(),

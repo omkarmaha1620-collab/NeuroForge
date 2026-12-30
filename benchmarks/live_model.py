@@ -91,8 +91,26 @@ def verify_case(db, user, case, output, workflow_type):
         result["status"] = "passed"
     except Exception as exc:  # noqa: BLE001 - CLI boundary must save a failure report
         result["error"] = str(exc)
+        cause = exc
+        while cause is not None:
+            if hasattr(cause, "source") and hasattr(cause, "path"):
+                result["rejected_candidate"] = {
+                    "path": cause.path,
+                    "source": cause.source,
+                }
+                break
+            cause = cause.__cause__
         db.rollback()
     finally:
+        result["repairs"] = [
+            {
+                "error": h.error,
+                "explanation": h.explanation,
+                "diff": h.diff,
+                "outcome": h.outcome,
+            }
+            for h in db.query(m.DebuggingHistory).filter_by(run_id=run.id).all()
+        ]
         result["elapsed_seconds"] = round(time.monotonic() - started, 1)
         result["tokens"] = run.tokens
         result["runtime_repairs"] = run.attempts

@@ -263,10 +263,13 @@ def test_full_generation_with_mocked_model_and_real_sandbox(workflow, monkeypatc
         if schema is provider.FilePlan:
             return provider.FilePlan(
                 files=[
-                    provider.PlannedFile(path="main.py", purpose="Even check"),
                     provider.PlannedFile(path="tests/test_even.py", purpose="Acceptance tests"),
+                    provider.PlannedFile(path="main.py", purpose="Even check"),
                 ]
             )
+        if context["filename"].startswith("tests/"):
+            assert schema is provider.TestModule
+            assert context["implemented"]["main.py"] == implementation
         return provider.SourceFile(
             source="main.py\n\n"
             + (tests if context["filename"].startswith("tests/") else implementation)

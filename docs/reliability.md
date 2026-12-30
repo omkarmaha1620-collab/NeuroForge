@@ -192,3 +192,12 @@ These checks do not replace real pytest execution. Repair context retains both t
 beginning and end of execution/test diagnostics. Failed verifier reports no longer
 leave the active debugging stage marked running. Existing protected tests remain
 unchanged; already-saved invalid test modules require explicit user correction/import.
+
+### Dedicated test generation and failure evidence
+
+Planned test files now generate after implementation files using the TestModule
+schema and explicit acceptance criteria. Candidate test repairs receive the main
+implementation source, which is not yet persisted during staged generation.
+Verifier failures include the final rejected candidate and repair history/diffs.
+These reports contain generated source; review them before sharing. Test protections
+and discovery validation remain enabled. Live model effectiveness is still pending.
