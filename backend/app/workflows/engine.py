@@ -270,9 +270,11 @@ class Workflow:
                             "generate input and expected output pairs"
                             if examples
                             else "generate function assertions",
-                            provider.ExampleCases if examples else provider.FunctionChecks,
+                            provider.example_schema(original["main.py"])
+                            if examples
+                            else provider.FunctionChecks,
                             implementation=original["main.py"][:3000],
-                            instructions="Give function names, literal inputs and expected values from the requirements. Use an exception name for errors. Include each requested operation. No Python statements."
+                            instructions="Use bare function names and native JSON inputs and results. Write numbers without quotes. Give a successful example for each requested operation. For errors give only the exception class name as expected. No expressions or Python code."
                             if examples
                             else "Provide ordinary assertions for successful calls. Put expected exceptions in raises as call and exception pairs. Cover the requested inputs, including boundaries. Do not write a module.",
                             previous_attempts=attempts,

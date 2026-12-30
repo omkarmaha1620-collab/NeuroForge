@@ -511,10 +511,10 @@ def test_bad_assertions_switch_to_literal_examples(workflow, monkeypatch):
     def model(role, schema, **context):
         if schema is provider.FunctionChecks:
             return schema(assertions=["assert main.divide(8,2) == 4"])
-        assert schema is provider.ExampleCases
+        assert schema is provider.ArithmeticCases
         return schema(
             cases=[
-                {"function": "divide", "arguments": ["8", "2"], "expected": "4"},
+                {"function": "divide", "arguments": [8, 2], "expected": 4},
                 {"function": "divide", "arguments": ["1", "0"], "expected": "ValueError"},
             ]
         )
@@ -533,3 +533,23 @@ def test_bad_assertions_switch_to_literal_examples(workflow, monkeypatch):
         monkeypatch.setattr(settings, "run_timeout", 60)
         result = runner.execute(tree, "test")
         assert result["exit_code"] == 0 and runner.parse_tests(result["output"])["passed"] == 2
+
+
+def test_native_example_values():
+    source = provider.ExampleCases(
+        cases=[
+            {"function": "echo", "arguments": ["word"], "expected": "word"},
+            {"function": "echo", "arguments": [False], "expected": False},
+        ]
+    ).module("def echo(x): return x", "")
+    assert "echo('word') == 'word'" in source.source
+    assert "echo(False) == False" in source.source
+
+
+def test_arithmetic_examples():
+    case = dict(function="divide", arguments=[-5, 2], expected=-2.5)
+    source = provider.ArithmeticCases(cases=[case]).module("def divide(a,b): return a/b", "")
+    assert "divide(-5, 2) == -2.5" in source.source
+    for bad in ("a/b", "1+2", "NaN"):
+        with pytest.raises(ValueError):
+            provider.ArithmeticCases(cases=[dict(case, expected=bad)])

@@ -2,6 +2,7 @@ import ast
 import json
 import re
 import time
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -76,13 +77,20 @@ class ExceptionCheck(BaseModel):
     exception: str
 
 
+Scalar = int | float | bool | str | None
+
+
 class ExampleCase(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     function: str = Field(description="Bare function name from main, without parentheses")
-    arguments: list[str] = Field(
-        max_length=12, description="One Python literal per positional argument"
-    )
-    expected: str = Field(description="Expected Python literal or specific exception class name")
+    arguments: list[Scalar] = Field(max_length=12)
+    expected: Scalar = Field(description="JSON result or specific exception class name")
+
+
+class ArithmeticCase(ExampleCase):
+    function: Literal["add", "subtract", "multiply", "divide"]
+    arguments: list[int | float] = Field(min_length=2, max_length=2)
+    expected: int | float | Literal["ValueError", "ZeroDivisionError"]
 
 
 class ExampleCases(BaseModel):
@@ -95,20 +103,33 @@ class ExampleCases(BaseModel):
         for case in self.cases:
             if not case.function.isidentifier():
                 raise ValueError("Use a bare function name.")
-            try:
-                args = [repr(ast.literal_eval(arg)) for arg in case.arguments]
-                call = f"{case.function}({', '.join(args)})"
-                if case.expected.endswith("Error"):
-                    raises.append(ExceptionCheck(call=call, exception=case.expected))
-                else:
-                    assertions.append(f"{call} == {ast.literal_eval(case.expected)!r}")
-            except (SyntaxError, ValueError, RecursionError) as exc:
-                raise ValueError("Use literal arguments and expected values.") from exc
+            call = f"{case.function}({', '.join(map(repr, case.arguments))})"
+            if isinstance(case.expected, str) and case.expected.endswith("Error"):
+                raises.append(ExceptionCheck(call=call, exception=case.expected))
+            else:
+                assertions.append(f"{call} == {case.expected!r}")
         if not assertions:
             raise ValueError("Include a normal return-value case.")
         return FunctionChecks(assertions=assertions, raises=raises).module(
             implementation, requirements
         )
+
+
+class ArithmeticCases(ExampleCases):
+    cases: list[ArithmeticCase] = Field(min_length=1, max_length=32)
+
+
+def example_schema(implementation):
+    functions = {
+        node.name
+        for node in ast.parse(implementation).body
+        if isinstance(node, ast.FunctionDef)
+        and not node.name.startswith("_")
+        and node.name != "main"
+    }
+    if functions and functions <= {"add", "subtract", "multiply", "divide"}:
+        return ArithmeticCases
+    return ExampleCases
 
 
 class FunctionChecks(BaseModel):
