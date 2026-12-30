@@ -373,3 +373,36 @@ def test_new_tests_require_discoverable_functions(source):
             provider.Patch(explanation="Uncollectable tests", files={"tests/test_main.py": source}),
             "tests",
         )
+
+
+def test_prime_assertion_recovery(workflow, monkeypatch):
+    code = "def is_prime(n):\n    return n > 1 and all(n % i for i in range(2, n))\n"
+
+    def model(role, schema, **context):
+        assert schema is provider.FunctionChecks
+        return schema(assertions=["assert is_prime(7)", "not is_prime(10)", "is_prime(1) == False"])
+
+    monkeypatch.setattr(workflow, "model", model)
+    tree = workflow.apply_with_syntax_repair(
+        {"main.py": code},
+        provider.Patch(
+            explanation="Generated tests",
+            files={"tests/test_is_prime.py": "from main import is_prime\nprint(is_prime(7))"},
+        ),
+        "tests",
+    )
+    assert tree["tests/test_is_prime.py"].count("def test_case_") == 3
+    import os
+
+    if os.getenv("NF_REAL_RUNNER") == "1":
+        monkeypatch.setattr(settings, "runner_enabled", True)
+        monkeypatch.setattr(settings, "run_timeout", 45)
+        for implementation, expected in [(code, 0), ("def is_prime(n):\n    return True\n", 1)]:
+            result = runner.execute(tree | {"main.py": implementation}, "test")
+            assert result["exit_code"] == expected, result
+
+
+@pytest.mark.parametrize("line", ["True", "assert unrelated(4)", "assert f(4)\nprint(5)"])
+def test_bad_assertions_rejected(line):
+    with pytest.raises(ValueError):
+        provider.FunctionChecks(assertions=[line]).module("def f(n): return n")

@@ -53,6 +53,46 @@ class TestModule(BaseModel):
     )
 
 
+class FunctionChecks(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    assertions: list[str] = Field(
+        min_length=1,
+        max_length=32,
+        description="Python assert statements calling functions from main directly, with literal expected results. One per input. No imports or definitions.",
+    )
+
+    def module(self, implementation):
+        functions = {
+            node.name
+            for node in ast.parse(implementation).body
+            if isinstance(node, ast.FunctionDef)
+        }
+        tests = []
+        names = set()
+        for index, line in enumerate(self.assertions):
+            text = line.strip().removeprefix("assert ").strip()
+            try:
+                tree = ast.parse(text, mode="eval")
+            except (SyntaxError, ValueError, RecursionError) as error:
+                raise ValueError("Expected a single Python assertion expression.") from error
+            calls = {
+                n.func.id
+                for n in ast.walk(tree)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+            }
+            if (
+                not calls
+                or not calls <= functions
+                or not isinstance(tree.body, (ast.Compare, ast.Call, ast.UnaryOp))
+            ):
+                raise ValueError("Each check must call a defined main.py function directly.")
+            names.update(calls)
+            tests.append(f"def test_case_{index}():\n    assert {ast.unparse(tree.body)}\n")
+        return TestModule(
+            source="from main import " + ", ".join(sorted(names)) + "\n\n" + "\n".join(tests)
+        )
+
+
 class Design(BaseModel):
     model_config = ConfigDict(extra="forbid")
     requirements: list[str]

@@ -138,7 +138,10 @@ def main():
         action="store_true",
         help="Run five progressive projects; stop on the first failure",
     )
+    names = [case[0] for case in CASES]
+    parser.add_argument("--start-at", choices=names, default=names[0])
     args = parser.parse_args()
+    selected = CASES[names.index(args.start_at) :]
     output = ROOT / "verification" / datetime.now(UTC).strftime("live-%Y%m%d-%H%M%S-%f")
     output.mkdir(parents=True)
     report = {"status": "failed", "results": [], "model_responses": "live, not mocked"}
@@ -177,7 +180,7 @@ def main():
                 user = m.User(email="verification@example.invalid", guest=False)
                 db.add(user)
                 db.flush()
-                for case in CASES if args.all else CASES[:1]:
+                for case in selected if args.all else selected[:1]:
                     result = verify_case(db, user, case, output, ProgressWorkflow)
                     report["results"].append(result)
                     print(f"{case[0]}: {result['status']}", flush=True)

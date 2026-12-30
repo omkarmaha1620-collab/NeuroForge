@@ -201,3 +201,16 @@ implementation source, which is not yet persisted during staged generation.
 Verifier failures include the final rejected candidate and repair history/diffs.
 These reports contain generated source; review them before sharing. Test protections
 and discovery validation remain enabled. Live model effectiveness is still pending.
+
+### Resume verification after a failed project
+
+Run `.\scripts\verify-model.ps1 -StartAt prime -All` to start a new report at Prime
+and continue through the remaining projects. Omit -All for Prime alone. Earlier
+results stay in their own reports. The new run generates the selected project afresh.
+
+When a new script test module has no discoverable tests, the repair agent can
+supply individual assertions against functions in main.py. NeuroForge builds
+the imports and pytest functions, then validates and runs them in Docker.
+The model still supplies the expected behavior. Independent acceptance checks
+remain separate. This recovery supports direct function calls. Complex fixtures
+and exception tests may still require a complete test module.
