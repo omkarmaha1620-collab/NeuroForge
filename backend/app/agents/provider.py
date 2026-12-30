@@ -70,6 +70,12 @@ class TestModule(BaseModel):
     )
 
 
+class ExceptionCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    call: str
+    exception: str
+
+
 class FunctionChecks(BaseModel):
     model_config = ConfigDict(extra="forbid")
     assertions: list[str] = Field(
@@ -78,7 +84,13 @@ class FunctionChecks(BaseModel):
         description="Python assert statements calling functions from main directly, with literal expected results. One per input. No imports or definitions.",
     )
 
-    def module(self, implementation):
+    raises: list[ExceptionCheck] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Calls expected to raise a named exception. Keep these out of assertions.",
+    )
+
+    def module(self, implementation, requirements=""):
         functions = {
             node.name
             for node in ast.parse(implementation).body
@@ -86,6 +98,56 @@ class FunctionChecks(BaseModel):
         }
         tests = []
         names = set()
+        # Resolve explicit requirements before tests are accepted, never from execution errors.
+        contract = re.search(
+            r"\b[Dd]ivision by zero must raise (ValueError|ZeroDivisionError)\b", requirements
+        )
+        exceptions = {}
+
+        def add_exception(call, error):
+            if error not in {
+                "ValueError",
+                "ZeroDivisionError",
+                "TypeError",
+                "IndexError",
+                "KeyError",
+                "OverflowError",
+            }:
+                raise ValueError("Expected a specific supported exception type.")
+            if (
+                not isinstance(call, ast.Call)
+                or not isinstance(call.func, ast.Name)
+                or call.func.id not in functions
+            ):
+                raise ValueError("Expected a direct function call from main.")
+            try:
+                for arg in [*call.args, *(kw.value for kw in call.keywords)]:
+                    ast.literal_eval(arg)
+            except (ValueError, TypeError) as exc:
+                raise ValueError("Exception cases require literal arguments.") from exc
+            names.add(call.func.id)
+            if contract and is_zero_call(call):
+                error = contract[1]
+            exceptions[ast.unparse(call)] = error
+
+        def is_zero_call(call):
+            return (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "divide"
+                and len(call.args) == 2
+                and not call.keywords
+                and isinstance(call.args[1], ast.Constant)
+                and type(call.args[1].value) in (float, int)
+                and call.args[1].value == 0
+            )
+
+        for case in self.raises:
+            try:
+                add_exception(ast.parse(case.call.strip(), mode="eval").body, case.exception)
+            except SyntaxError as exc:
+                raise ValueError("Invalid exception case call.") from exc
+
         for index, line in enumerate(self.assertions):
             text = line.strip().removeprefix("assert ").strip()
             try:
@@ -103,10 +165,22 @@ class FunctionChecks(BaseModel):
                 or not isinstance(tree.body, (ast.Compare, ast.Call, ast.UnaryOp))
             ):
                 raise ValueError("Each check must call a defined main.py function directly.")
+            target = tree.body.left if isinstance(tree.body, ast.Compare) else tree.body
+            if contract and is_zero_call(target):
+                add_exception(target, contract[1])
+                continue
             names.update(calls)
             tests.append(f"def test_case_{index}():\n    assert {ast.unparse(tree.body)}\n")
+        for index, (call, error) in enumerate(exceptions.items()):
+            tests.append(
+                f"def test_exception_{index}():\n    with pytest.raises({error}):\n        {call}\n"
+            )
         return TestModule(
-            source="from main import " + ", ".join(sorted(names)) + "\n\n" + "\n".join(tests)
+            source=("import pytest\n" if exceptions else "")
+            + "from main import "
+            + ", ".join(sorted(names))
+            + "\n\n"
+            + "\n".join(tests)
         )
 
 

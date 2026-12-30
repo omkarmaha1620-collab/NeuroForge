@@ -471,3 +471,35 @@ def test_incomplete_conditional_repaired_in_place(workflow, monkeypatch):
     assert tree["main.py"] == source.replace(
         "return 'yes' if n", "if n:\n        return 'yes'\n    return 'no'"
     )
+
+
+def test_exception_contract_and_wrong_implementations(monkeypatch):
+    import os
+
+    code = "def divide(a,b):\n    if b == 0: raise ValueError('Cannot divide by zero')\n    return a/b\n"
+    checks = provider.FunctionChecks(
+        assertions=["divide(8,2) == 4", "divide(3,0) == None", "divide(4,0)"],
+        raises=[{"call": "divide(2, 0)", "exception": "ValueError"}],
+    )
+    source = checks.module(code, "Division by zero must raise ValueError.").source
+    assert source.count("with pytest.raises(ValueError)") == 3
+    assert "assert divide(3, 0) == None" in checks.module(code).source
+    if os.getenv("NF_REAL_RUNNER") == "1":
+        monkeypatch.setattr(settings, "runner_enabled", True)
+        monkeypatch.setattr(settings, "run_timeout", 45)
+        for replacement, expected in [
+            ("raise ValueError()", 0),
+            ("return None", 1),
+            ("raise ZeroDivisionError()", 1),
+        ]:
+            result = runner.execute(
+                {
+                    "main.py": code.replace(
+                        "raise ValueError('Cannot divide by zero')", replacement
+                    ),
+                    "tests/test_math.py": source,
+                },
+                "test",
+            )
+            assert result["exit_code"] == expected, result
+            assert runner.parse_tests(result["output"])["passed"] == (4 if expected == 0 else 1)

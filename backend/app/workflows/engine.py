@@ -269,11 +269,11 @@ class Workflow:
                             "generate function assertions",
                             provider.FunctionChecks,
                             implementation=original["main.py"][:3000],
-                            instructions="Return only individual assertions using the actual function names. Cover the requested inputs, including boundaries. Do not write a module.",
+                            instructions="Provide ordinary assertions for successful calls. Put expected exceptions in raises as call and exception pairs. Cover the requested inputs, including boundaries. Do not write a module.",
                             previous_attempts=attempts,
                         )
                         try:
-                            corrected = checks.module(original["main.py"])
+                            corrected = checks.module(original["main.py"], self.run.prompt)
                         except ValueError as error:
                             task.status = "failed"
                             task.detail = str(error)
